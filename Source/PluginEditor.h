@@ -1,21 +1,21 @@
 #pragma once
 
-#include "../JuceLibraryCode/JuceHeader.h"
+#include <JuceHeader.h>
 #include "PluginProcessor.h"
 
-class DkmethodPluginTestAudioProcessorEditor  : public AudioProcessorEditor
+class GuitarAnalogEffectAudioProcessorEditor  : public AudioProcessorEditor
 {
 public:
-    DkmethodPluginTestAudioProcessorEditor (DkmethodPluginTestAudioProcessor&);
-    ~DkmethodPluginTestAudioProcessorEditor();
+    GuitarAnalogEffectAudioProcessorEditor (GuitarAnalogEffectAudioProcessor&);
+    ~GuitarAnalogEffectAudioProcessorEditor();
 
     void resized() override;
 
 private:
-    DkmethodPluginTestAudioProcessor& processor;
+    GuitarAnalogEffectAudioProcessor& processor;
 
     Slider drive, volume;
     AudioProcessorValueTreeState::SliderAttachment driveAtt, volumeAtt;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DkmethodPluginTestAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GuitarAnalogEffectAudioProcessorEditor)
 };

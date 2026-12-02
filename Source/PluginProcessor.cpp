@@ -1,17 +1,16 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-DkmethodPluginTestAudioProcessor::DkmethodPluginTestAudioProcessor() :
+GuitarAnalogEffectAudioProcessor::GuitarAnalogEffectAudioProcessor() :
     AudioProcessor (BusesProperties().withInput  ("Input",  AudioChannelSet::mono(), true)
                                      .withOutput ("Output", AudioChannelSet::mono(), true)),
-    parameters (*this, nullptr)
+    parameters (*this, nullptr, Identifier ("params"), createParameterLayout())
 {
-	
     // Resistors
     model.addComponent (dkm::ComponentFactory::makeResistor (68000.0,   "R1", 2, 3));
     model.addComponent (dkm::ComponentFactory::makeResistor (1000000.0, "R2", 3, 0));
     model.addComponent (dkm::ComponentFactory::makeResistor (2700.0,    "R3", 4, 0));
-	
+
     model.addComponent (dkm::ComponentFactory::makeResistor (100000.0,  "R4", 5, 6));
     model.addComponent (dkm::ComponentFactory::makeResistor (1000000.0, "R5", 7, 0));
 
@@ -20,7 +19,7 @@ DkmethodPluginTestAudioProcessor::DkmethodPluginTestAudioProcessor() :
     model.addComponent (dkm::ComponentFactory::makeCapacitor (0.00002,        "C2", 4, 0));
     model.addComponent (dkm::ComponentFactory::makeCapacitor (0.00000002,     "C3", 5, 7));
     model.addComponent (dkm::ComponentFactory::makeCapacitor (0.000000000002, "C4", 3, 5));
-		
+
     // Triode
     model.addComponent (dkm::ComponentFactory::makeTriode ("T1", 3, 5, 4));
 
@@ -29,50 +28,27 @@ DkmethodPluginTestAudioProcessor::DkmethodPluginTestAudioProcessor() :
     model.addComponent (dkm::ComponentFactory::makeInput ("Vps", 6, 0));
     model.addComponent (dkm::ComponentFactory::makeOutput ("Out", 7, 0));
 
-	
-
-	/*
-
-	// Resistors
-	model.addComponent(dkm::ComponentFactory::makeResistor(1000000.0, "R1", 1, 0));
-	model.addComponent(dkm::ComponentFactory::makeResistor(1000000.0, "R2", 2, 3));
-	model.addComponent(dkm::ComponentFactory::makeResistor(10000.0, "R3", 3, 4));
-	model.addComponent (dkm::ComponentFactory::makeResistor (100000.0, "R4", 2, 0));
-	model.addComponent (dkm::ComponentFactory::makeResistor (390.0, "R5", 5, 0));
-
-	model.addComponent(dkm::ComponentFactory::makeResistor(100000.0, "R6", 6, 7));
-
-	// Potentiometers
-	//model.addComponent(dkm::ComponentFactory::makePotentiometer(100000.0, "VR1", 6, 0, 7));
-
-	// Capacitors
-	model.addComponent (dkm::ComponentFactory::makeCapacitor (0.0000001,     "C1", 1, 2));
-	model.addComponent (dkm::ComponentFactory::makeCapacitor (0.0000001,     "C2", 4, 6));
-
-	// Transistor
-	model.addComponent (dkm::ComponentFactory::makeTransistor ("Q1", 2, 4, 5));
-
-	// Input and Output
-	model.addComponent(dkm::ComponentFactory::makeInput("In", 1, 0));
-	model.addComponent(dkm::ComponentFactory::makeInput("Vps", 3, 0));
-	model.addComponent(dkm::ComponentFactory::makeOutput("Out", 7, 0));
-	
-	*/
-
     driveGain.setGainLinear (1.0);
     driveGain.setRampDurationSeconds (0.1);
     outputGain.setGainLinear (1.0 / 125.0);
     volumeGain.setGainLinear (1.0);
     volumeGain.setRampDurationSeconds (0.1);
 
-    parameters.createAndAddParameter ("drive", "Drive", "Drive", { -36.f, 36.f, 0.1f }, 0.f, nullptr, nullptr);
-    parameters.createAndAddParameter ("volume", "Volume", "Volume", { -24.f, 24.f, 0.1f }, 0.f, nullptr, nullptr);
-    parameters.state = ValueTree (getName());
     parameters.addParameterListener ("drive", this);
     parameters.addParameterListener ("volume", this);
 }
 
-void DkmethodPluginTestAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+AudioProcessorValueTreeState::ParameterLayout GuitarAnalogEffectAudioProcessor::createParameterLayout()
+{
+    AudioProcessorValueTreeState::ParameterLayout layout;
+
+    layout.add (std::make_unique<AudioParameterFloat> ("drive",  "Drive",  NormalisableRange<float> (-36.0f, 36.0f, 0.1f), 0.0f));
+    layout.add (std::make_unique<AudioParameterFloat> ("volume", "Volume", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f));
+
+    return layout;
+}
+
+void GuitarAnalogEffectAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     dsp::ProcessSpec spec = { sampleRate, (uint32) samplesPerBlock, 1 };
 
@@ -86,14 +62,14 @@ void DkmethodPluginTestAudioProcessor::prepareToPlay (double sampleRate, int sam
     forceSteadyState (samplesPerBlock);
 }
 
-void DkmethodPluginTestAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+void GuitarAnalogEffectAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 {
     ScopedNoDenormals noDenormals;
 
     update();
 
     for (int n = 0; n < buffer.getNumSamples(); ++n)
-        modelBuffer.setSample (0, n, (double) buffer.getSample (0, n)); // Lousy convertion :/
+        modelBuffer.setSample (0, n, (double) buffer.getSample (0, n));
 
     // In and Vps
     dsp::AudioBlock<double> modelBlock (modelBuffer);
@@ -114,26 +90,27 @@ void DkmethodPluginTestAudioProcessor::processBlock (AudioBuffer<float>& buffer,
         buffer.setSample (0, n, (float) modelBuffer.getSample (0, n));
 }
 
-void DkmethodPluginTestAudioProcessor::update()
+void GuitarAnalogEffectAudioProcessor::update()
 {
-    if (shouldUpdate.compareAndSetBool (0, 1))
+    int expected = 1;
+    if (shouldUpdate.compare_exchange_strong (expected, 0))
     {
-        driveGain.setGainDecibels (newDrive.get());
-        volumeGain.setGainDecibels (newVolume.get());
+        driveGain.setGainDecibels (newDrive.load());
+        volumeGain.setGainDecibels (newVolume.load());
     }
 }
 
-void DkmethodPluginTestAudioProcessor::parameterChanged (const String& parameterID, float newValue)
+void GuitarAnalogEffectAudioProcessor::parameterChanged (const String& parameterID, float newValue)
 {
     if (parameterID == "drive")
-        newDrive = (double) newValue;
+        newDrive.store ((double) newValue);
     if (parameterID == "volume")
-        newVolume = (double) newValue;
+        newVolume.store ((double) newValue);
 
-    shouldUpdate = 1;
+    shouldUpdate.store (1);
 }
 
-void DkmethodPluginTestAudioProcessor::forceSteadyState (int blockSize)
+void GuitarAnalogEffectAudioProcessor::forceSteadyState (int blockSize)
 {
     dsp::AudioBlock<double> block (modelBuffer);
     dsp::ProcessContextReplacing<double> context (block);
@@ -148,16 +125,21 @@ void DkmethodPluginTestAudioProcessor::forceSteadyState (int blockSize)
     }
 }
 
-void DkmethodPluginTestAudioProcessor::getStateInformation (MemoryBlock& destData)
+void GuitarAnalogEffectAudioProcessor::getStateInformation (MemoryBlock& destData)
 {
+    if (auto xml = parameters.copyState().createXml())
+        copyXmlToBinary (*xml, destData);
 }
 
-void DkmethodPluginTestAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+void GuitarAnalogEffectAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (parameters.state.getType()))
+            parameters.replaceState (ValueTree::fromXml (*xml));
 }
 
 //==============================================================================
-bool DkmethodPluginTestAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool GuitarAnalogEffectAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     if (layouts.getMainOutputChannelSet() != AudioChannelSet::mono()
         || layouts.getMainInputChannelSet() != AudioChannelSet::mono())
@@ -165,14 +147,14 @@ bool DkmethodPluginTestAudioProcessor::isBusesLayoutSupported (const BusesLayout
     return true;
 }
 
-AudioProcessorEditor* DkmethodPluginTestAudioProcessor::createEditor()
+AudioProcessorEditor* GuitarAnalogEffectAudioProcessor::createEditor()
 {
-    return new DkmethodPluginTestAudioProcessorEditor (*this);
+    return new GuitarAnalogEffectAudioProcessorEditor (*this);
 }
 
 //==============================================================================
 // This creates new instances of the plugin..
 AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new DkmethodPluginTestAudioProcessor();
+    return new GuitarAnalogEffectAudioProcessor();
 }

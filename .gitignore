@@ -1,0 +1,8 @@
+build/
+.vs/
+.vscode/
+.idea/
+x64/
+*.user
+_vendor/
+JuceLibraryCode/

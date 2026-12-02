@@ -1,13 +1,12 @@
 #pragma once
 
-#include "../JuceLibraryCode/JuceHeader.h"
-#include <chrono>
+#include <JuceHeader.h>
 
-class DkmethodPluginTestAudioProcessor : public AudioProcessor,
+class GuitarAnalogEffectAudioProcessor : public AudioProcessor,
                                          public AudioProcessorValueTreeState::Listener
 {
 public:
-    DkmethodPluginTestAudioProcessor();
+    GuitarAnalogEffectAudioProcessor();
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void processBlock (AudioBuffer<float>&, MidiBuffer&) override;
@@ -37,6 +36,8 @@ public:
     //==============================================================================
 
 private:
+    static AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
     AudioProcessorValueTreeState parameters;
 
     dkm::Model model;
@@ -45,9 +46,9 @@ private:
 
     void forceSteadyState (int blockSize);
 
-    Atomic<int> shouldUpdate = true;
+    std::atomic<int> shouldUpdate { 1 };
     void update();
-    Atomic<double> newDrive = 0.f, newVolume = 0.f;
+    std::atomic<double> newDrive { 0.0 }, newVolume { 0.0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DkmethodPluginTestAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GuitarAnalogEffectAudioProcessor)
 };
