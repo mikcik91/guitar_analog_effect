@@ -1,7 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-DkmethodPluginTestAudioProcessorEditor::DkmethodPluginTestAudioProcessorEditor (DkmethodPluginTestAudioProcessor& p) :
+GuitarAnalogEffectAudioProcessorEditor::GuitarAnalogEffectAudioProcessorEditor (GuitarAnalogEffectAudioProcessor& p) :
     AudioProcessorEditor (&p),
     processor (p),
     driveAtt (processor.getValueTreeState(), "drive", drive),
@@ -18,11 +18,11 @@ DkmethodPluginTestAudioProcessorEditor::DkmethodPluginTestAudioProcessorEditor (
     setSize (400, 250);
 }
 
-DkmethodPluginTestAudioProcessorEditor::~DkmethodPluginTestAudioProcessorEditor()
+GuitarAnalogEffectAudioProcessorEditor::~GuitarAnalogEffectAudioProcessorEditor()
 {
 }
 
-void DkmethodPluginTestAudioProcessorEditor::resized()
+void GuitarAnalogEffectAudioProcessorEditor::resized()
 {
     auto bounds = getLocalBounds();
     auto w = bounds.getWidth();
