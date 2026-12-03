@@ -32,6 +32,7 @@ class EffectChain {
     /** Gain smoother starts at zero, so both gains need an explicit unity
         target before the first block. */
     EffectChain() {
+        grittyWrapper.setCharacter(Character::gritty);
         driveGain.setGainLinear(1.0f);
         outputGain.setGainLinear(1.0f);
     }

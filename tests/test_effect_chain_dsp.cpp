@@ -105,46 +105,7 @@ TEST(EffectChain, AllOversamplingModesProduceBoundedOutput) {
     }
 }
 
-// Morph must route to the warm circuit at 0, the gritty circuit at 1, and
-// stay finite in between; the two extremes are audibly different characters.
-TEST(EffectChain, MorphBlendsBothCircuitCharacters) {
-    dk::EffectChain chain;
-    chain.prepare(testSpec());
-    chain.setDriveDecibels(12.0f);
-    chain.setSagAmount(0.5f);
-    chain.setTone(0.5f);
-
-    juce::AudioBuffer<float> buffer(1, 64);
-
-    auto runAndMeasure = [&](float morph) {
-        chain.setMorph(morph);
-        chain.reset();
-
-        float maxAbs = 0.0f;
-        for (int block = 0; block < 100; ++block) {
-            fillSine(buffer, 0.7f, 220.0);
-            chain.process(buffer);
-            EXPECT_TRUE(channelIsFinite(buffer));
-            maxAbs = std::max(maxAbs, channelMaxAbs(buffer));
-        }
-        return maxAbs;
-    };
-
-    const float warmMax   = runAndMeasure(0.0f);
-    const float grittyMax = runAndMeasure(1.0f);
-    const float midMax    = runAndMeasure(0.5f);
-
-    EXPECT_GT(warmMax, 0.0f);
-    EXPECT_GT(grittyMax, 0.0f);
-    EXPECT_GT(midMax, 0.0f);
-    EXPECT_LT(midMax, 10.0f);
-
-    // Different circuits must produce different output levels (after their
-    // common output scale); the mid blend sits between or near the extremes.
-    EXPECT_NEAR(midMax, 0.5f * (warmMax + grittyMax), 0.6f * std::max(warmMax, grittyMax));
-}
-
-// Goertzel magnitude of a single bin, for the sub-octave check below.
+// Goertzel magnitude of a single bin, for spectral checks below.
 static double goertzelMagnitude(const float* data, double frequency, int startSample,
                                 int numSamples) {
     const double k     = juce::MathConstants<double>::twoPi * frequency / 48000.0;
@@ -160,6 +121,61 @@ static double goertzelMagnitude(const float* data, double frequency, int startSa
     const double real = s1 - coeff * 0.5 * s2;
     const double imag = std::sin(k) * s2;
     return std::sqrt(real * real + imag * imag);
+}
+
+// Morph must route to the warm circuit at 0, the gritty circuit at 1, and
+// stay finite in between. The characters differ spectrally: the symmetric
+// triode makes almost no even harmonics, the asymmetric NPN stage makes many,
+// so the 2nd harmonic (440 Hz of a 220 Hz tone) separates them.
+TEST(EffectChain, MorphBlendsBothCircuitCharacters) {
+    dk::EffectChain chain;
+    chain.prepare(testSpec());
+    chain.setDriveDecibels(12.0f);
+    chain.setSagAmount(0.5f);
+    chain.setTone(0.8f);
+    chain.setOutputDecibels(0.0f);
+
+    juce::AudioBuffer<float> buffer(1, 64);
+
+    auto runMorph = [&](float morph) {
+        chain.setMorph(morph);
+        chain.reset();
+
+        constexpr int      warmupSamples = 6000; // > morph ramp (2400) + circuit settling
+        constexpr int      windowSamples = 4096;
+        std::vector<float> collected;
+        collected.reserve((size_t)(warmupSamples + windowSamples));
+
+        float maxAbs = 0.0f;
+        for (int n = 0; n < warmupSamples + windowSamples; n += 64) {
+            fillSine(buffer, 0.7f, 220.0);
+            chain.process(buffer);
+            EXPECT_TRUE(channelIsFinite(buffer));
+            maxAbs = std::max(maxAbs, channelMaxAbs(buffer));
+            collected.insert(collected.end(), buffer.getReadPointer(0),
+                             buffer.getReadPointer(0) + buffer.getNumSamples());
+        }
+
+        EXPECT_GT(maxAbs, 0.0f);
+        EXPECT_LT(maxAbs, 10.0f);
+
+        const int start = (int)collected.size() - windowSamples;
+        return goertzelMagnitude(collected.data(), 440.0, start, windowSamples);
+    };
+
+    const double warmSecondHarmonic   = runMorph(0.0f);
+    const double grittySecondHarmonic = runMorph(1.0f);
+    const double midSecondHarmonic    = runMorph(0.5f);
+
+    // The characters differ spectrally - whichever harmonic content each
+    // circuit has, morph must actually switch between two different signals.
+    EXPECT_GT(std::abs(warmSecondHarmonic - grittySecondHarmonic),
+              0.3 * std::max(warmSecondHarmonic, grittySecondHarmonic));
+
+    // Steady-state blending is linear, so the mid morph's harmonic sits
+    // between the extremes (small tolerance for residual settling).
+    EXPECT_GT(midSecondHarmonic, std::min(warmSecondHarmonic, grittySecondHarmonic) * 0.9);
+    EXPECT_LT(midSecondHarmonic, std::max(warmSecondHarmonic, grittySecondHarmonic) * 1.1);
 }
 
 // With the sub mix up, a 220 Hz input must gain a strong 110 Hz component.
