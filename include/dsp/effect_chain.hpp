@@ -12,7 +12,10 @@ namespace dk {
 
 /** Full signal chain of the effect.
 
-    Base-rate path:  input -> Drive -> envelope/Sag -> (oversampling) -> Tone -> Output
+    Base-rate path:  input -> Drive -> envelope/Sag -> (oversampling) -> +Sub -> Tone -> Output
+
+    The Sub control mixes a filtered sub-octave square, tracked from the
+    driven signal's zero crossings, in front of the tone stage.
     Oversampled path: input -> Morph blend of two DK circuits -> DC blockers
 
     The Morph parameter blends the warm (12AX7) and gritty (NPN) circuit
@@ -37,6 +40,7 @@ class EffectChain {
     void setDriveDecibels(float newDriveDecibels);
     void setSagAmount(float newAmount);
     void setMorph(float newMorph);
+    void setSubMix(float newSubMix);
     void setTone(float newTone);
     void setOutputDecibels(float newOutputDecibels);
 
@@ -63,6 +67,7 @@ class EffectChain {
     juce::dsp::Gain<float>     driveGain, outputGain;
     juce::SmoothedValue<float> amountSmoothed;
     juce::SmoothedValue<float> morphSmoothed;
+    juce::SmoothedValue<float> subMixSmoothed;
     juce::SmoothedValue<float> toneSmoothed;
 
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling2x, oversampling4x;
@@ -73,6 +78,13 @@ class EffectChain {
     std::vector<float>        sagMultiplier;
     std::vector<float>        morphValues;
     std::vector<float>        warmOutput, grittyOutput;
+    std::vector<float>        subSignal;
+
+    // Sub-octave flip-flop: toggles on positive-going zero crossings.
+    float subPrevInput    = 0.0f;
+    float subSquareState  = 1.0f;
+    float subLowpassState = 0.0f;
+    float subLowpassCoeff = 0.0f;
 
     DcState warmDc, grittyDc;
 

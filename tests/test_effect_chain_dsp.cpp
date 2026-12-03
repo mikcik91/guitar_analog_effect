@@ -143,3 +143,58 @@ TEST(EffectChain, MorphBlendsBothCircuitCharacters) {
     // common output scale); the mid blend sits between or near the extremes.
     EXPECT_NEAR(midMax, 0.5f * (warmMax + grittyMax), 0.6f * std::max(warmMax, grittyMax));
 }
+
+// Goertzel magnitude of a single bin, for the sub-octave check below.
+static double goertzelMagnitude(const float* data, double frequency, int startSample,
+                                int numSamples) {
+    const double k     = juce::MathConstants<double>::twoPi * frequency / 48000.0;
+    const double coeff = 2.0 * std::cos(k);
+    double       s1    = 0.0;
+    double       s2    = 0.0;
+
+    for (int n = startSample; n < startSample + numSamples; ++n) {
+        const double s0 = (double)data[n] + coeff * s1 - s2;
+        s2              = s1;
+        s1              = s0;
+    }
+    const double real = s1 - coeff * 0.5 * s2;
+    const double imag = std::sin(k) * s2;
+    return std::sqrt(real * real + imag * imag);
+}
+
+// With the sub mix up, a 220 Hz input must gain a strong 110 Hz component.
+TEST(EffectChain, SubMixAddsSubOctaveEnergy) {
+    dk::EffectChain chain;
+    chain.prepare(testSpec());
+    chain.setDriveDecibels(0.0f);
+    chain.setSagAmount(0.0f);
+    chain.setTone(0.8f); // open tone so the sub passes
+    chain.setOutputDecibels(0.0f);
+
+    juce::AudioBuffer<float> buffer(1, 64);
+
+    auto runAndMeasureSubBin = [&](float subMix) {
+        chain.setSubMix(subMix);
+        chain.reset();
+
+        // 1000 samples of warmup, then a 4096-sample analysis window,
+        // collected in 64-sample blocks (the chain's max block size).
+        constexpr int      windowSamples = 4096;
+        std::vector<float> collected;
+        collected.reserve((size_t)(1000 + windowSamples));
+
+        for (int n = 0; n < 1000 + windowSamples; n += 64) {
+            fillSine(buffer, 0.7f, 220.0);
+            chain.process(buffer);
+            collected.insert(collected.end(), buffer.getReadPointer(0),
+                             buffer.getReadPointer(0) + buffer.getNumSamples());
+        }
+        const int start = (int)collected.size() - windowSamples;
+        return goertzelMagnitude(collected.data(), 110.0, start, windowSamples);
+    };
+
+    const double subOff = runAndMeasureSubBin(0.0f);
+    const double subOn  = runAndMeasureSubBin(1.0f);
+
+    EXPECT_GT(subOn, 4.0 * subOff);
+}

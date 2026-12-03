@@ -17,6 +17,7 @@ void EffectChain::prepare(const juce::dsp::ProcessSpec& spec) {
 
     amountSmoothed.reset(spec.sampleRate, 0.05);
     morphSmoothed.reset(spec.sampleRate, 0.05);
+    subMixSmoothed.reset(spec.sampleRate, 0.05);
     toneSmoothed.reset(spec.sampleRate, 0.05);
 
     // NOTE: for the half-band filter types the constructor argument is the
@@ -35,9 +36,14 @@ void EffectChain::prepare(const juce::dsp::ProcessSpec& spec) {
     morphValues.resize((size_t)maxBlockSize);
     warmOutput.resize((size_t)maxBlockSize * 4);
     grittyOutput.resize((size_t)maxBlockSize * 4);
+    subSignal.resize((size_t)maxBlockSize);
 
     // First-order DC blocker, ~10 Hz cutoff.
     dcCoeff = 1.0 - (juce::MathConstants<double>::twoPi * 10.0 / spec.sampleRate);
+
+    // Sub-octave lowpass tames the flip-flop square.
+    subLowpassCoeff =
+        std::exp(-juce::MathConstants<float>::twoPi * 250.0f / (float)spec.sampleRate);
 
     reset();
 }
@@ -50,6 +56,9 @@ void EffectChain::reset() {
     outputGain.reset();
     toneState = 0.0f;
     warmDc = grittyDc = DcState{};
+    subPrevInput      = 0.0f;
+    subSquareState    = 1.0f;
+    subLowpassState   = 0.0f;
 }
 
 void EffectChain::setDriveDecibels(float newDriveDecibels) {
@@ -62,6 +71,10 @@ void EffectChain::setSagAmount(float newAmount) {
 
 void EffectChain::setMorph(float newMorph) {
     morphSmoothed.setTargetValue(juce::jlimit(0.0f, 1.0f, newMorph));
+}
+
+void EffectChain::setSubMix(float newSubMix) {
+    subMixSmoothed.setTargetValue(juce::jlimit(0.0f, 1.0f, newSubMix));
 }
 
 void EffectChain::setTone(float newTone) {
@@ -89,6 +102,14 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
         sag.setAmount(amountSmoothed.getNextValue());
         sagMultiplier[(size_t)n] = sag.processSample(samples[n]);
         morphValues[(size_t)n]   = morphSmoothed.getNextValue();
+
+        // Sub-octave: toggle the flip-flop on positive-going zero crossings
+        // of the driven signal, then lowpass the square.
+        if (samples[n] > 0.0f && subPrevInput <= 0.0f)
+            subSquareState = -subSquareState;
+        subPrevInput = samples[n];
+        subLowpassState += subLowpassCoeff * (0.5f * subSquareState - subLowpassState);
+        subSignal[(size_t)n] = subLowpassState;
     }
 
     const int index = oversamplingIndex.load(std::memory_order_relaxed);
@@ -111,7 +132,8 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
 
     for (int n = 0; n < numSamples; ++n) {
         toneState += toneCoeff * (samples[n] - toneState);
-        samples[n] = outputGain.processSample(toneState);
+        const float sub = subMixSmoothed.getNextValue() * subSignal[(size_t)n];
+        samples[n]      = outputGain.processSample(toneState + sub);
     }
 }
 
