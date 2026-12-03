@@ -65,7 +65,8 @@ juce_generate_juce_header (DkEffect)
 
 target_sources (DkEffect PRIVATE
     src/plugin/plugin_processor.cpp
-    src/plugin/plugin_editor.cpp)
+    src/plugin/plugin_editor.cpp
+    src/plugin/parameters.cpp)
 
 target_compile_definitions (DkEffect PUBLIC
     JUCE_WEB_BROWSER=0
@@ -84,9 +85,12 @@ target_link_libraries (DkEffect
 # Headless CLI
 juce_add_console_app (dk_cli PRODUCT_NAME "dk_cli")
 target_sources (dk_cli PRIVATE src/cli/main.cpp)
+target_include_directories (dk_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries (dk_cli
     PRIVATE
         dk_dsp_core
+        juce::juce_audio_formats
+        juce::juce_graphics
         juce::juce_recommended_config_flags)
 
 #==============================================================================
@@ -103,11 +107,15 @@ add_executable (dk_tests
     tests/test_effect_chain.cpp
     tests/test_dk_wrapper.cpp
     tests/test_envelope_sag.cpp
-    tests/test_effect_chain_dsp.cpp)
+    tests/test_effect_chain_dsp.cpp
+    tests/test_apvts_state.cpp
+    src/plugin/parameters.cpp)
 target_link_libraries (dk_tests
     PRIVATE
         dk_dsp_core
+        juce::juce_audio_processors
         gtest_main
         juce::juce_recommended_config_flags)
+target_include_directories (dk_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 include (GoogleTest)
 gtest_discover_tests (dk_tests)
