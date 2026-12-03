@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 
+#include "dsp/effect_chain.hpp"
+
 class DkEffectAudioProcessor : public juce::AudioProcessor
 {
 public:
@@ -31,5 +33,7 @@ public:
     //==============================================================================
 
 private:
+    dk::EffectChain chain;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DkEffectAudioProcessor)
 };
