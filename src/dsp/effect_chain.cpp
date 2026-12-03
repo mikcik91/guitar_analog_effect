@@ -112,9 +112,9 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
 
     // Noise gate: peak envelope with soft-knee ducking below the threshold.
     for (int n = 0; n < numSamples; ++n) {
-        const float mag       = std::abs(samples[n]);
-        const float envCoeff  = mag > gateEnvelope ? gateEnvAttackCoeff : gateEnvReleaseCoeff;
-        gateEnvelope          = envCoeff * gateEnvelope + (1.0f - envCoeff) * mag;
+        const float mag      = std::abs(samples[n]);
+        const float envCoeff = mag > gateEnvelope ? gateEnvAttackCoeff : gateEnvReleaseCoeff;
+        gateEnvelope         = envCoeff * gateEnvelope + (1.0f - envCoeff) * mag;
 
         float targetGain = 1.0f;
         if (gateThresholdAmp > 0.0f && gateEnvelope < gateThresholdAmp)

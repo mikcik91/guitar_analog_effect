@@ -12,7 +12,8 @@ namespace dk {
 
 /** Full signal chain of the effect.
 
-    Base-rate path:  input -> Gate -> Drive -> envelope/Sag -> (oversampling) -> +Sub -> Tone -> Output
+    Base-rate path:  input -> Gate -> Drive -> envelope/Sag -> (oversampling) -> +Sub -> Tone ->
+   Output
 
     The Gate ducks the input below a threshold amplitude (0 disables it).
     The Sub control mixes a filtered sub-octave square, tracked from the
