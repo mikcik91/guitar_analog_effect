@@ -12,8 +12,9 @@ namespace dk {
 
 /** Full signal chain of the effect.
 
-    Base-rate path:  input -> Drive -> envelope/Sag -> (oversampling) -> +Sub -> Tone -> Output
+    Base-rate path:  input -> Gate -> Drive -> envelope/Sag -> (oversampling) -> +Sub -> Tone -> Output
 
+    The Gate ducks the input below a threshold amplitude (0 disables it).
     The Sub control mixes a filtered sub-octave square, tracked from the
     driven signal's zero crossings, in front of the tone stage.
     Oversampled path: input -> Morph blend of two DK circuits -> DC blockers
@@ -41,6 +42,7 @@ class EffectChain {
     void setSagAmount(float newAmount);
     void setMorph(float newMorph);
     void setSubMix(float newSubMix);
+    void setGateThreshold(float newThreshold);
     void setTone(float newTone);
     void setOutputDecibels(float newOutputDecibels);
 
@@ -85,6 +87,15 @@ class EffectChain {
     float subSquareState  = 1.0f;
     float subLowpassState = 0.0f;
     float subLowpassCoeff = 0.0f;
+
+    // Noise gate: peak envelope, soft-knee target gain, smoothed reduction.
+    float gateEnvAttackCoeff  = 0.0f;
+    float gateEnvReleaseCoeff = 0.0f;
+    float gateOpenCoeff       = 0.0f;
+    float gateCloseCoeff      = 0.0f;
+    float gateEnvelope        = 0.0f;
+    float gateGain            = 1.0f;
+    float gateThresholdAmp    = 0.0f;
 
     DcState warmDc, grittyDc;
 

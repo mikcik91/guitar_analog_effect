@@ -198,3 +198,35 @@ TEST(EffectChain, SubMixAddsSubOctaveEnergy) {
 
     EXPECT_GT(subOn, 4.0 * subOff);
 }
+
+// The gate must duck a quiet signal well below the threshold and pass a
+// hot one essentially untouched.
+TEST(EffectChain, GateDucksQuietSignalPassesHotSignal) {
+    dk::EffectChain chain;
+    chain.prepare(testSpec());
+    chain.setDriveDecibels(0.0f);
+    chain.setSagAmount(0.0f);
+    chain.setTone(0.8f);
+    chain.setOutputDecibels(0.0f);
+    chain.setGateThreshold(1.0f); // 0.3 linear amplitude threshold
+
+    juce::AudioBuffer<float> buffer(1, 64);
+
+    auto runQuiet = [&](float amplitude) {
+        chain.reset();
+        float maxAbs = 0.0f;
+        for (int block = 0; block < 200; ++block) {
+            fillSine(buffer, amplitude, 220.0);
+            chain.process(buffer);
+            if (block > 100) // let the gate close first
+                maxAbs = std::max(maxAbs, channelMaxAbs(buffer));
+        }
+        return maxAbs;
+    };
+
+    const float quietOut = runQuiet(0.03f);
+    const float hotOut   = runQuiet(0.7f);
+
+    EXPECT_LT(quietOut, 0.02f);
+    EXPECT_GT(hotOut, 0.05f);
+}

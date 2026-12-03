@@ -45,6 +45,12 @@ void EffectChain::prepare(const juce::dsp::ProcessSpec& spec) {
     subLowpassCoeff =
         std::exp(-juce::MathConstants<float>::twoPi * 250.0f / (float)spec.sampleRate);
 
+    // Gate time constants: 1 ms / 50 ms envelope, 2 ms / 80 ms gain smoothing.
+    gateEnvAttackCoeff  = std::exp(-1.0f / (0.001f * (float)spec.sampleRate));
+    gateEnvReleaseCoeff = std::exp(-1.0f / (0.050f * (float)spec.sampleRate));
+    gateOpenCoeff       = std::exp(-1.0f / (0.002f * (float)spec.sampleRate));
+    gateCloseCoeff      = std::exp(-1.0f / (0.080f * (float)spec.sampleRate));
+
     reset();
 }
 
@@ -59,6 +65,8 @@ void EffectChain::reset() {
     subPrevInput      = 0.0f;
     subSquareState    = 1.0f;
     subLowpassState   = 0.0f;
+    gateEnvelope      = 0.0f;
+    gateGain          = 1.0f;
 }
 
 void EffectChain::setDriveDecibels(float newDriveDecibels) {
@@ -75,6 +83,12 @@ void EffectChain::setMorph(float newMorph) {
 
 void EffectChain::setSubMix(float newSubMix) {
     subMixSmoothed.setTargetValue(juce::jlimit(0.0f, 1.0f, newSubMix));
+}
+
+void EffectChain::setGateThreshold(float newThreshold) {
+    // Threshold amplitude in [0, 1] scaled to a guitar-useful 0..0.3;
+    // 0 disables the gate.
+    gateThresholdAmp = juce::jlimit(0.0f, 1.0f, newThreshold) * 0.3f;
 }
 
 void EffectChain::setTone(float newTone) {
@@ -95,6 +109,21 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
     const int                    numSamples = buffer.getNumSamples();
     auto*                        samples    = buffer.getWritePointer(0);
     juce::dsp::AudioBlock<float> baseBlock(buffer);
+
+    // Noise gate: peak envelope with soft-knee ducking below the threshold.
+    for (int n = 0; n < numSamples; ++n) {
+        const float mag       = std::abs(samples[n]);
+        const float envCoeff  = mag > gateEnvelope ? gateEnvAttackCoeff : gateEnvReleaseCoeff;
+        gateEnvelope          = envCoeff * gateEnvelope + (1.0f - envCoeff) * mag;
+
+        float targetGain = 1.0f;
+        if (gateThresholdAmp > 0.0f && gateEnvelope < gateThresholdAmp)
+            targetGain = (gateEnvelope / gateThresholdAmp) * (gateEnvelope / gateThresholdAmp);
+
+        const float gainCoeff = targetGain > gateGain ? gateOpenCoeff : gateCloseCoeff;
+        gateGain += gainCoeff * (targetGain - gateGain);
+        samples[n] *= gateGain;
+    }
 
     driveGain.process(juce::dsp::ProcessContextReplacing<float>(baseBlock));
 
