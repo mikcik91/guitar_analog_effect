@@ -38,7 +38,8 @@ target_compile_definitions (juce_dkmethod INTERFACE ARMA_DONT_USE_WRAPPER)
 # tests. Matrix assembly happens only inside prepare(); the audio thread runs
 # the fixed-topology per-sample solver.
 add_library (dk_dsp_core STATIC
-    src/dsp/dk_wrapper.cpp)
+    src/dsp/dk_wrapper.cpp
+    src/dsp/effect_chain.cpp)
 
 target_include_directories (dk_dsp_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
@@ -99,7 +100,9 @@ FetchContent_MakeAvailable (googletest)
 enable_testing()
 add_executable (dk_tests
     tests/test_effect_chain.cpp
-    tests/test_dk_wrapper.cpp)
+    tests/test_dk_wrapper.cpp
+    tests/test_envelope_sag.cpp
+    tests/test_effect_chain_dsp.cpp)
 target_link_libraries (dk_tests
     PRIVATE
         dk_dsp_core
