@@ -70,6 +70,14 @@ class DkEffectAudioProcessor : public juce::AudioProcessor {
     std::atomic<float>* outputParam     = nullptr;
     std::atomic<float>* oversampleParam = nullptr;
 
+    /** Last latency value reported to the host, to avoid redundant
+        updateHostDisplay calls when the oversampling parameter is steady. */
+    double reportedLatencySamples = -1.0;
+
+    /** Pushes the chain's current oversampling latency to the host when it
+        differs from the reported one. */
+    void updateReportedLatency();
+
     dk::EffectChain chain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DkEffectAudioProcessor)

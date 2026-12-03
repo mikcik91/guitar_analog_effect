@@ -77,6 +77,15 @@ void DkEffectAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     const juce::dsp::ProcessSpec spec{sampleRate, (juce::uint32)samplesPerBlock, 1};
     chain.prepare(spec);
     lastPeak.store(0.0f, std::memory_order_relaxed);
+    updateReportedLatency();
+}
+
+void DkEffectAudioProcessor::updateReportedLatency() {
+    const double latency = chain.getLatencySamples();
+    if (std::abs(latency - reportedLatencySamples) > 0.5) {
+        reportedLatencySamples = latency;
+        setLatencySamples((int)std::lround(latency));
+    }
 }
 
 void DkEffectAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
@@ -93,6 +102,7 @@ void DkEffectAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     chain.setTone(toneParam->load(std::memory_order_relaxed));
     chain.setOutputDecibels(outputParam->load(std::memory_order_relaxed));
     chain.setOversamplingIndex((int)oversampleParam->load(std::memory_order_relaxed));
+    updateReportedLatency();
 
     jassert(buffer.getNumChannels() == 1);
     chain.process(buffer);
