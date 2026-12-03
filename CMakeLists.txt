@@ -118,4 +118,6 @@ target_link_libraries (dk_tests
         juce::juce_recommended_config_flags)
 target_include_directories (dk_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 include (GoogleTest)
-gtest_discover_tests (dk_tests)
+# PRE_TEST: discover test cases when ctest runs, not at build time; an
+# ASan-instrumented binary must not execute as a build-side-effect.
+gtest_discover_tests (dk_tests DISCOVERY_MODE PRE_TEST)
