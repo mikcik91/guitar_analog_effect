@@ -73,23 +73,44 @@ void Model::reset()
 
 void Model::solveNonlinearFunc (const arma::mat& p, const arma::mat& k, arma::mat& i, arma::mat& v)
 {
-    int iter = maxIter;
+    // v holds the previous sample's converged solution; it is the warm start
+    // and also the fallback if this sample fails to converge.
+    const arma::mat previousV = v;
 
     arma::mat v0 = v;
     arma::mat v1 = v0 + 2.0 * eps;
 
     arma::mat eye = arma::eye (v1.n_rows, v1.n_rows);
 
-    while (iter > 0 && arma::any (arma::vectorise (arma::abs (v1 - v0)) > eps))
+    bool converged = false;
+
+    for (int iter = maxIter; iter > 0 && ! converged; --iter)
     {
         v0 = v1;
         modelNonlinearity (v1, it, Jt);
         e = p + (k * it) - v1;
         J = (k * Jt) - eye;
         v1 = v0 - luSolve (J, e);
-        --iter;
+
+        // Damped Newton: limit the per-iteration step so a wild correction
+        // cannot overflow the exponential device models (a single Inf/NaN
+        // would otherwise poison the whole solver state).
+        for (arma::uword r = 0; r < v1.n_rows; ++r)
+            v1 (r, 0) = v0 (r, 0) + std::clamp (v1 (r, 0) - v0 (r, 0),
+                                                -newtonStepLimit, newtonStepLimit);
+
+        // Graceful fallback: never leave the solver with non-finite voltages.
+        if (! v1.is_finite())
+            v1 = v0;
+
+        converged = arma::all (arma::vectorise (arma::abs (v1 - v0)) <= eps);
     }
-    v = v1;
+
+    // Non-convergence fallback: reuse the previous sample's converged
+    // operating point instead of an unconverged iterate. A non-converged
+    // iterate can sit arbitrarily far outside the physical operating region,
+    // which would otherwise blow up the state update over successive samples.
+    v = converged ? v1 : previousV;
     modelNonlinearity (v, i, J);
 }
 

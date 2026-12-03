@@ -37,6 +37,16 @@ public:
     */
     void reset();
 
+    /** Overrides the per-sample Newton iteration ceiling.
+
+        Init-time only (steady-state warmup): finding the operating point from
+        a cold start needs far more damped iterations than real-time tracking.
+        Must not be called from the audio thread.
+    */
+    void setMaxIterations (int newMaxIterations) { maxIter = newMaxIterations; }
+
+    static constexpr int defaultMaxIter = 10;
+
 private:
     // System Matrixes
     arma::mat A, B, C, D, E, F, G, H, K;
@@ -65,8 +75,12 @@ private:
         columns is the voltages vector and the second columns the currents vector.
     */
     void solveNonlinearFunc (const arma::mat& p, const arma::mat& k, arma::mat& i, arma::mat& v);
-    const int maxIter = 10;
+
+    int maxIter = defaultMaxIter;
     const double eps = 0.05;
+    /** Maximum voltage correction per Newton iteration, in volts. Prevents
+        exponential overflow in the device models on wild excursions. */
+    const double newtonStepLimit = 10.0;
 
     void calculateMatrixes();
 

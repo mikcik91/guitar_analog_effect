@@ -1,38 +1,45 @@
 #include "plugin_processor.hpp"
 
-DkEffectAudioProcessor::DkEffectAudioProcessor() :
-    AudioProcessor (BusesProperties().withInput  ("Input",  juce::AudioChannelSet::mono(), true)
-                                     .withOutput ("Output", juce::AudioChannelSet::mono(), true))
-{
+namespace {
+// Default parameter values; APVTS wiring arrives in the plugin-apvts-ui stage.
+constexpr float defaultDriveDecibels  = 12.0f;
+constexpr float defaultSagAmount      = 0.5f;
+constexpr float defaultTone           = 0.7f;
+constexpr float defaultOutputDecibels = -6.0f;
+} // namespace
+
+DkEffectAudioProcessor::DkEffectAudioProcessor()
+    : AudioProcessor(BusesProperties()
+                         .withInput("Input", juce::AudioChannelSet::mono(), true)
+                         .withOutput("Output", juce::AudioChannelSet::mono(), true)) {
+    chain.setDriveDecibels(defaultDriveDecibels);
+    chain.setSagAmount(defaultSagAmount);
+    chain.setTone(defaultTone);
+    chain.setOutputDecibels(defaultOutputDecibels);
+    chain.setOversamplingIndex(0);
 }
 
-void DkEffectAudioProcessor::prepareToPlay (double, int)
-{
+void DkEffectAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    const juce::dsp::ProcessSpec spec{sampleRate, (juce::uint32)samplesPerBlock, 1};
+    chain.prepare(spec);
 }
 
-void DkEffectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
-{
+void DkEffectAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     juce::ScopedNoDenormals noDenormals;
 
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        juce::FloatVectorOperations::clear (buffer.getWritePointer (channel), buffer.getNumSamples());
+    jassert(buffer.getNumChannels() == 1);
+    chain.process(buffer);
 }
 
-void DkEffectAudioProcessor::getStateInformation (juce::MemoryBlock&)
-{
+void DkEffectAudioProcessor::getStateInformation(juce::MemoryBlock&) {}
+
+bool DkEffectAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
+    return layouts.getMainInputChannelSet() == juce::AudioChannelSet::mono() &&
+           layouts.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
 }
 
-bool DkEffectAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
-{
-    return layouts.getMainInputChannelSet()  == juce::AudioChannelSet::mono()
-        && layouts.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
-}
+void DkEffectAudioProcessor::setStateInformation(const void*, int) {}
 
-void DkEffectAudioProcessor::setStateInformation (const void*, int)
-{
-}
-
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
-{
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
     return new DkEffectAudioProcessor();
 }

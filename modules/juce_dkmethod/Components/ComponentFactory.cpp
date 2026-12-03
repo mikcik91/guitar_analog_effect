@@ -84,7 +84,10 @@ Component ComponentFactory::makeTriode (const String& name,
             double Gg = 0.000606;
             double xi = 1.354;
             double Cg = 13.9;
-            double expg = std::exp (Cg * Vgk);
+            // Clamp the exponent argument: for large arguments log(1+exp(x))/C == x/C,
+            // so this is numerically identical in the legitimate range while keeping
+            // exp() from overflowing to Inf when the solver visits extreme voltages.
+            double expg = std::exp (std::min (Cg * Vgk, 700.0));
             double logg = std::log (1.0 + expg) / Cg;
             double Ig = -Gg * std::pow (logg, xi);
             double dIg_dVgk = -Gg * xi * std::pow (logg, xi - 1.0) * expg / (1.0 + expg);
@@ -94,7 +97,7 @@ Component ComponentFactory::makeTriode (const String& name,
             double gamma = 1.303;
             double Cp = 3.04;
             double mu = 100.8;
-            double expp = std::exp (Cp * ((Vpk / mu) + Vgk));
+            double expp = std::exp (std::min (Cp * ((Vpk / mu) + Vgk), 700.0));
             double logp = std::log (1.0 + expp) / Cp;
             double Ip = -Gp * std::pow (logp, gamma) - Ig;
             double dIp_dVgk = -Gp * gamma * std::pow (logp, gamma - 1.0) * expp / (1.0 + expp);
