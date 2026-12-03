@@ -21,25 +21,28 @@ DkEffectAudioProcessorEditor::DkEffectAudioProcessorEditor(DkEffectAudioProcesso
                          {p.apvts, "tone", toneSlider},
                          {p.apvts, "output", outputSlider}}} {
     for (auto* slider : {&driveSlider, &sagSlider, &morphSlider, &subSlider, &gateSlider,
-                         &toneSlider, &outputSlider})
+                         &toneSlider, &outputSlider}) {
         styleVerticalSlider(*slider);
+        // SliderAttachment overrides textFromValueFunction with the parameter's
+        // own formatter, which prints full float precision; replace it again.
+        slider->textFromValueFunction = [](double value) { return juce::String(value, 1); };
+        // The attachment already rendered the initial text with its own
+        // formatter; re-render with ours.
+        slider->updateText();
+    }
 
     oversamplingBox.addItemList({"Off", "2x", "4x"}, 1);
+    oversamplingAttachment.emplace(p.apvts, "oversampling", oversamplingBox);
 
     const char*      names[]    = {"Drive", "Sag",  "Morph",  "Sub",
                                    "Gate",  "Tone", "Output", "Oversampling"};
     juce::Component* controls[] = {&driveSlider, &sagSlider,  &morphSlider,  &subSlider,
                                    &gateSlider,  &toneSlider, &outputSlider, &oversamplingBox};
 
-    for (size_t i = 0; i < cells.size(); ++i) {
-        cells[i].label.setText(names[i], juce::dontSendNotification);
-        cells[i].label.setJustificationType(juce::Justification::centred);
-        cells[i].control = controls[i];
-        addAndMakeVisible(cells[i].label);
-        addAndMakeVisible(cells[i].control);
-    }
-
-    oversamplingAttachment.emplace(p.apvts, "oversampling", oversamplingBox);
+    for (size_t i = 0; i < cells.size(); ++i)
+        cells[i] = std::make_unique<ControlCell>(names[i], *controls[i]);
+    for (auto& cell : cells)
+        addAndMakeVisible(*cell);
 
     telemetryLabel.setJustificationType(juce::Justification::centred);
     telemetryLabel.setFont(juce::FontOptions(13.0f));
@@ -63,29 +66,16 @@ void DkEffectAudioProcessorEditor::paint(juce::Graphics& g) {
 void DkEffectAudioProcessorEditor::resized() {
     juce::FlexBox main;
     main.flexDirection = juce::FlexBox::Direction::column;
-    main.flexWrap      = juce::FlexBox::Wrap::noWrap;
 
     juce::FlexBox rows[2];
     for (auto& row : rows) {
         row.flexDirection = juce::FlexBox::Direction::row;
-        row.flexWrap      = juce::FlexBox::Wrap::noWrap;
         row.alignItems    = juce::FlexBox::AlignItems::stretch;
     }
 
-    // Each cell: label pinned to the top, control fills the rest.
-    for (size_t i = 0; i < cells.size(); ++i) {
-        auto& row  = rows[i < 4 ? 0 : 1];
-        auto& cell = cells[i];
-
-        juce::FlexBox cellBox;
-        cellBox.flexDirection = juce::FlexBox::Direction::column;
-
-        cellBox.items.add(juce::FlexItem(cell.label).withHeight(20.0f));
-        cellBox.items.add(juce::FlexItem(*cell.control).withFlex(1.0f));
-
-        row.items.add(
-            juce::FlexItem(cellBox).withFlex(1.0f).withMargin(juce::FlexItem::Margin{4.0f}));
-    }
+    for (size_t i = 0; i < cells.size(); ++i)
+        rows[i < 4 ? 0 : 1].items.add(
+            juce::FlexItem(*cells[i]).withFlex(1.0f).withMargin(juce::FlexItem::Margin{4.0f}));
 
     main.items.add(juce::FlexItem(rows[0]).withFlex(1.0f));
     main.items.add(juce::FlexItem(rows[1]).withFlex(1.0f));
