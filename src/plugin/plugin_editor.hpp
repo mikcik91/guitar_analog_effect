@@ -31,6 +31,10 @@ class LookAndFeel : public juce::LookAndFeel_V4 {
 
     void drawComboBox(juce::Graphics& g, int width, int height, bool isButtonDown, int, int, int,
                       int, juce::ComboBox&) override;
+
+    /** Positions the combo's internal text label; drawComboBox draws only
+        the box and arrow, the label renders the text. */
+    void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
 };
 
 /** Horizontal peak meter with an overlaid dB readout. */
