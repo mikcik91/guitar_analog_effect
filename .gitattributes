@@ -1,0 +1,25 @@
+# Normalize line endings
+* text=auto
+
+# Sources: LF everywhere
+*.h text eol=lf
+*.hpp text eol=lf
+*.cpp text eol=lf
+*.cmake text eol=lf
+CMakeLists.txt text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+LICENSE text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Windows-only scripts keep CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaries
+*.png binary
+*.wav binary
+*.webp binary
+*.jucer binary
