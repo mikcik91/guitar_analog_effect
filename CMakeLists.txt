@@ -35,10 +35,16 @@ target_compile_definitions (juce_dkmethod INTERFACE ARMA_DONT_USE_WRAPPER)
 
 #==============================================================================
 # DSP core: everything under include/dsp + src/dsp, shared by plugin, CLI and
-# tests. Grows real sources in feature branches; for now it only re-exports
-# the DK-Method module.
-add_library (dk_dsp_core INTERFACE)
-target_link_libraries (dk_dsp_core INTERFACE juce_dkmethod)
+# tests. Matrix assembly happens only inside prepare(); the audio thread runs
+# the fixed-topology per-sample solver.
+add_library (dk_dsp_core STATIC
+    src/dsp/dk_wrapper.cpp)
+
+target_include_directories (dk_dsp_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+target_link_libraries (dk_dsp_core PUBLIC
+    juce_dkmethod
+    juce::juce_dsp)
 
 #==============================================================================
 # Plugin
@@ -91,7 +97,9 @@ set (gtest_force_shared_crt ON CACHE INTERNAL "")
 FetchContent_MakeAvailable (googletest)
 
 enable_testing()
-add_executable (dk_tests tests/test_effect_chain.cpp)
+add_executable (dk_tests
+    tests/test_effect_chain.cpp
+    tests/test_dk_wrapper.cpp)
 target_link_libraries (dk_tests
     PRIVATE
         dk_dsp_core
