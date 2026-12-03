@@ -103,6 +103,17 @@ void EffectChain::setOversamplingIndex(int newIndex) {
     oversamplingIndex.store(juce::jlimit(0, 2, newIndex), std::memory_order_relaxed);
 }
 
+double EffectChain::getLatencySamples() const {
+    switch (oversamplingIndex.load(std::memory_order_relaxed)) {
+    case 1:
+        return oversampling2x != nullptr ? oversampling2x->getLatencyInSamples() : 0.0;
+    case 2:
+        return oversampling4x != nullptr ? oversampling4x->getLatencyInSamples() : 0.0;
+    default:
+        return 0.0;
+    }
+}
+
 void EffectChain::process(juce::AudioBuffer<float>& buffer) {
     juce::ScopedNoDenormals noDenormals;
 

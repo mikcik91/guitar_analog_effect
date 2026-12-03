@@ -64,7 +64,8 @@ juce_add_plugin (DkEffect
 juce_generate_juce_header (DkEffect)
 
 target_sources (DkEffect PRIVATE
-    src/plugin/plugin_processor.cpp)
+    src/plugin/plugin_processor.cpp
+    src/plugin/plugin_editor.cpp)
 
 target_compile_definitions (DkEffect PUBLIC
     JUCE_WEB_BROWSER=0

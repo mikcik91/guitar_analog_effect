@@ -51,6 +51,11 @@ class EffectChain {
     /** 0 = off, 1 = 2x, 2 = 4x (lock-free index swap). */
     void setOversamplingIndex(int newIndex);
 
+    /** Latency of the active oversampling mode in samples at the base rate
+        (0 when oversampling is off); report to the host via
+        AudioProcessor::setLatencySamples. */
+    double getLatencySamples() const;
+
     /** Mono processing: operates on channel 0. */
     void process(juce::AudioBuffer<float>& buffer);
 

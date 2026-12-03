@@ -246,3 +246,18 @@ TEST(EffectChain, GateDucksQuietSignalPassesHotSignal) {
     EXPECT_LT(quietOut, 0.02f);
     EXPECT_GT(hotOut, 0.05f);
 }
+
+TEST(EffectChain, LatencyMatchesOversamplingMode) {
+    dk::EffectChain chain;
+    chain.prepare(testSpec());
+
+    EXPECT_DOUBLE_EQ(chain.getLatencySamples(), 0.0);
+
+    chain.setOversamplingIndex(1);
+    const double latency2x = chain.getLatencySamples();
+    EXPECT_GT(latency2x, 0.0);
+
+    chain.setOversamplingIndex(2);
+    const double latency4x = chain.getLatencySamples();
+    EXPECT_GT(latency4x, latency2x);
+}
