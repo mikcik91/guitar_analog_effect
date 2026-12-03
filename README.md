@@ -1,35 +1,74 @@
 # Guitar Analog Effect
 
-A mono JUCE plugin (VST3 / Standalone) emulating a tube preamp circuit in real
-time, built on the **Discrete K-Method (DK-Method)** for analog circuit
-simulation. The circuit is a single 12AX7-style triode gain stage with a
-300 V supply, modelled node by node and solved numerically every sample.
+A mono JUCE plugin (VST3 / Standalone) emulating analog guitar circuits in
+real time, built on the **Discrete K-Method (DK-Method)** for analog circuit
+simulation. The circuit is modelled node by node and solved numerically on
+every sample - no static waveshaping curves.
 
 ## How it works
 
-Instead of waveshaping the signal with a static curve, the plugin describes
-the whole circuit as a netlist (resistors, capacitors, one triode) and solves
-the resulting state-space system per sample:
+The plugin describes the circuit as a netlist (resistors, capacitors, one
+nonlinear device) and solves the resulting state-space system per sample:
 
 1. The netlist is assembled into nodal incidence matrices at `prepareToPlay`.
-2. Per sample, the non-linear triode currents are found with a damped
+2. Per sample, the nonlinear device currents are found with a damped
    Newton-Raphson iteration, and the linear part is advanced as a discrete
    state-space system (trapezoidal integration of the capacitors).
 
-Parameters: **Drive** (input gain, -36..+36 dB) and **Volume** (output gain,
--24..+24 dB), both smoothed to avoid zipper noise.
+Two circuit characters are implemented (currently selectable in code):
+
+- **warm** - 12AX7 common-cathode triode gain stage, 300 V supply
+  (soft, symmetric clipping),
+- **gritty** - single NPN common-emitter stage, 9 V supply
+  (harder, asymmetric clipping).
+
+## Signal chain
+
+```
+input -> Drive -> envelope sag -> (oversampling) -> DK circuit -> DC blocker -> Tone -> Output
+```
+
+- **Drive** - input gain (-36..+36 dB), smoothed.
+- **Dynamic sag** - a peak envelope follower (5 ms attack / 250 ms release)
+  drives the circuit's supply voltage sample by sample: loud attacks sag the
+  supply, quiet playing keeps it at full voltage. Amount 0..1, max drop 50%.
+- **Oversampling** - off / 2x / 4x (half-band polyphase IIR) around the
+  nonlinear stage, to keep aliasing down.
+- **DC blocker** - first-order high-pass (~10 Hz) removing the offset
+  created by asymmetric clipping.
+- **Tone** - one-pole low-pass, 1-9 kHz, smoothed.
+- **Output** - final level (-24..+24 dB), smoothed.
+
+The DK-Method core runs in double precision; only the final output node is
+converted to float. Matrix assembly and solver setup happen entirely off the
+audio thread (in `prepare()`), so `processBlock()` performs no allocations.
 
 ## Building
 
-Requires CMake 3.22+, a C++17 compiler and an internet connection on the
-first configure (JUCE and Armadillo are fetched automatically).
+Requires CMake 3.22+, a C++20 compiler and an internet connection on the
+first configure (JUCE, Armadillo and GoogleTest are fetched automatically).
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-Artifacts end up in `build/GuitarAnalogEffect_artefacts/`.
+Artifacts:
+
+- Plugin: `build/DkEffect_artefacts/Release/VST3/` (and Standalone)
+- Headless CLI: `build/dk_cli_artefacts/Release/dk_cli.exe`
+- Tests: `build/Release/dk_tests.exe`
+
+## Testing
+
+```sh
+./build/Release/dk_tests.exe
+```
+
+GoogleTest suite covering the envelope follower, the DK wrapper (silence and
+hot-input robustness, both circuit characters) and the full effect chain
+(NaN/Inf safety under extreme parameters, silence behavior, all oversampling
+modes).
 
 ## Credits and licensing
 
