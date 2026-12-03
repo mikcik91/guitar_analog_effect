@@ -39,3 +39,40 @@ jobs:
         with:
           name: dk-cli
           path: build/dk_cli_artefacts/Release/dk_cli.exe
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned to the version used locally; a mismatch would produce
+      # spurious formatting diffs.
+      - name: Install clang-format 16
+        run: pip install clang-format==16.0.6
+
+      - name: Check formatting
+        # Vendored module code is excluded on purpose.
+        run: git ls-files src include tests | grep -E '\.(h|hpp|cpp)$' | xargs clang-format --dry-run -Werror
+
+  windows-asan:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ASan preset from CMakePresets.json (MSVC /fsanitize=address).
+      - name: Configure
+        run: cmake --preset asan
+
+      - name: Build tests
+        run: cmake --build --preset asan --config Release
+
+      # Test executables need the MSVC ASan runtime DLL on PATH.
+      - name: Add ASan runtime to PATH
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dll = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" | Select-Object -First 1
+          Add-Content $env:GITHUB_PATH (Split-Path $dll.FullName)
+
+      - name: Run tests under ASan
+        run: ctest --preset asan

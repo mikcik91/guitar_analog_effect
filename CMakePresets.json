@@ -1,0 +1,62 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 22,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "windows-base",
+            "hidden": true,
+            "generator": "Visual Studio 17 2022",
+            "architecture": "x64",
+            "binaryDir": "${sourceDir}/build"
+        },
+        {
+            "name": "default",
+            "inherits": "windows-base",
+            "displayName": "Default (Release via --config)"
+        },
+        {
+            "name": "asan",
+            "inherits": "windows-base",
+            "displayName": "AddressSanitizer",
+            "binaryDir": "${sourceDir}/build-asan",
+            "cacheVariables": {
+                "CMAKE_C_FLAGS": "/fsanitize=address /Zi",
+                "CMAKE_CXX_FLAGS": "/EHsc /fsanitize=address /Zi",
+                "CMAKE_EXE_LINKER_FLAGS": "/fsanitize=address"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "default",
+            "configurePreset": "default",
+            "configuration": "Release"
+        },
+        {
+            "name": "asan",
+            "configurePreset": "asan",
+            "targets": ["dk_tests"]
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "default",
+            "configurePreset": "default",
+            "output": { "outputOnFailure": true },
+            "configuration": "Release"
+        },
+        {
+            "name": "asan",
+            "configurePreset": "asan",
+            "output": { "outputOnFailure": true },
+            "configuration": "Release",
+            "environment": {
+                "ASAN_WIN_CONTINUE_ON_INTERCEPTION_FAILURE": "1"
+            }
+        }
+    ]
+}

@@ -1,9 +1,16 @@
 # Guitar Analog Effect
 
+[![CI](https://github.com/mikcik91/guitar_analog_effect/actions/workflows/ci.yml/badge.svg)](https://github.com/mikcik91/guitar_analog_effect/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
+![JUCE](https://img.shields.io/badge/JUCE-8.0.9-8A2BE2.svg)
+
 A mono JUCE plugin (VST3 / Standalone) emulating analog guitar circuits in
 real time, built on the **Discrete K-Method (DK-Method)** for analog circuit
 simulation. The circuit is modelled node by node and solved numerically on
 every sample - no static waveshaping curves.
+
+![DK Effect plugin UI](docs/screenshot.png)
 
 ## How it works
 
@@ -116,6 +123,33 @@ All parameters live in an `AudioProcessorValueTreeState`: the full state
 session, and every parameter is automatable. The layout is shared between
 the processor, the editor and the tests (`src/plugin/parameters.{hpp,cpp}`).
 
+## Design decisions
+
+- **Built-in LU solver instead of BLAS/LAPACK.** The DK-Method reference
+  implementation pulls in a full BLAS/LAPACK stack for one matrix inverse
+  per `prepare()`. A small templated LU solver removes the dependency, cuts
+  binary size, and comfortably covers the small (7-node) circuit matrices
+  involved.
+- **Sample-and-hold on the sagged supply voltage.** The envelope follower
+  runs at base rate and its value is held across each oversampled block;
+  re-solving the nonlinear system for a smoothly varying Vps would cost
+  several solver iterations per oversampled sample for an inaudible
+  difference.
+- **Atomic parameter handoff, no locks on the audio thread.** The APVTS raw
+  parameter pointers are plain atomics read in `processBlock()`;
+  smoothing lives in the DSP chain, so the audio thread never touches a
+  mutex.
+- **Morph skips work, not quality.** Blending fully to one circuit side
+  bypasses the other solver entirely - the morph control costs CPU only in
+  the middle of its range.
+- **Hard clamp at the solver output.** A large-but-finite Newton result
+  would overflow to Inf on the float cast and poison the downsampler and
+  DC-blocker state; the clamp is the last line of defense after the
+  NaN/Inf guards in the wrapper.
+- **Offline latency compensation in the CLI.** The oversampling half-band
+  filters delay the signal by a few samples; the CLI shifts the output
+  back so A/B rendering against the dry file is phase-aligned.
+
 ## CLI
 
 `dk_cli` runs the same DSP headless, for offline rendering and benchmarks:
@@ -148,10 +182,24 @@ audio): even 4x oversampling leaves ~4x real-time headroom on one core.
 Requires CMake 3.22+, a C++20 compiler and an internet connection on the
 first configure (JUCE, Armadillo and GoogleTest are fetched automatically).
 
+CMake presets are provided:
+
+```sh
+cmake --preset default          # Visual Studio 2022, x64
+cmake --build --preset default  # Release
+ctest --preset default          # unit + functional tests
+```
+
+The equivalent raw commands:
+
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
+
+An `asan` preset builds the test target with MSVC AddressSanitizer
+(`cmake --preset asan`, `cmake --build --preset asan --config Release`,
+`ctest --preset asan`).
 
 Artifacts:
 
