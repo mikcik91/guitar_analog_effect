@@ -11,13 +11,11 @@ enum class Character {
     gritty /**< Single NPN common-emitter stage, 9 V supply. */
 };
 
-/** Owns one fixed-topology DK-Method circuit.
+/** Owns one fixed-topology DK-Method circuit; the netlist is built once in
+    prepare() and never rebuilt, so the audio thread only runs the per-sample
+    solver (no Armadillo assembly, no allocations).
 
-    The netlist is built once in prepare() and never rebuilt afterwards,
-    so the audio thread only ever runs the per-sample solver - no Armadillo
-    matrix assembly, no allocations from this class.
-
-    Block layout expected by process() (numModelInputs channels):
+    Block layout expected by process():
       - channel 0: instrument input, overwritten with the circuit output
       - channel 1: supply voltage (Vps), read only - drive it sample by
         sample to implement dynamic power sag.

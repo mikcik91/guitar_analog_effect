@@ -59,10 +59,7 @@ TEST(EffectChain, StaysFiniteUnderExtremes) {
 
                     EXPECT_TRUE(channelIsFinite(buffer))
                         << "drive=" << drive << " sag=" << sag << " tone=" << tone << " os=" << os;
-                    // The hard output clamp in processNonlinear bounds everything
-                    // at 20; the extreme-feedback combos (own output re-processed
-                    // at +36 dB drive) legitimately approach that ceiling.
-                    EXPECT_LT(channelMaxAbs(buffer), 20.0f);
+                    EXPECT_LT(channelMaxAbs(buffer), 20.0f); // hard output clamp
                 }
 }
 
@@ -74,8 +71,7 @@ TEST(EffectChain, SilenceStaysSilent) {
 
     juce::AudioBuffer<float> buffer(1, 64);
 
-    // Warm up the circuit and settle filters: the DC blocker needs a moment
-    // to remove the residual output-node offset, so allow a tiny floor.
+    // Warm up the circuit; the DC blocker needs a moment to settle.
     for (int i = 0; i < 100; ++i) {
         buffer.clear();
         chain.process(buffer);

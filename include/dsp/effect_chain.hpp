@@ -15,14 +15,13 @@ namespace dk {
     Base-rate path:  input -> Drive -> envelope/Sag -> (oversampling) -> Tone -> Output
     Oversampled path: input -> DK-Method circuit (double precision) -> DC blocker
 
-    All allocations happen in prepare(). Parameter changes are either
-    smoothed (gains, tone) or lock-free index swaps (oversampling), so
-    process() is real-time safe.
+    All allocations happen in prepare(); parameter changes are smoothed or
+    lock-free, so process() is real-time safe.
 */
 class EffectChain {
   public:
-    /** Unity-gain defaults: juce::dsp::Gain's internal smoother starts at
-        zero, so both gains must get an explicit target before processing. */
+    /** Gain smoother starts at zero, so both gains need an explicit unity
+        target before the first block. */
     EffectChain() {
         driveGain.setGainLinear(1.0f);
         outputGain.setGainLinear(1.0f);
@@ -36,17 +35,15 @@ class EffectChain {
     void setTone(float newTone);
     void setOutputDecibels(float newOutputDecibels);
 
-    /** 0 = off, 1 = 2x, 2 = 4x. All oversamplers are prepared upfront,
-        so switching is a lock-free index swap. */
+    /** 0 = off, 1 = 2x, 2 = 4x (lock-free index swap). */
     void setOversamplingIndex(int newIndex);
 
-    /** Mono processing: operates on channel 0 of the buffer. */
+    /** Mono processing: operates on channel 0. */
     void process(juce::AudioBuffer<float>& buffer);
 
   private:
-    /** Runs input through the DK circuit at whatever rate the block is at
-        (base rate or oversampled). oversamplingFactor maps base-rate sag
-        multipliers onto the (possibly upsampled) block. */
+    /** Runs the DK circuit at the block's rate; maps base-rate sag
+        multipliers onto it via oversamplingFactor. */
     void processNonlinear(juce::dsp::AudioBlock<float> block, int oversamplingFactor);
 
     DkWrapper   wrapper;
@@ -59,11 +56,10 @@ class EffectChain {
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling2x, oversampling4x;
     std::atomic<int>                                oversamplingIndex{0};
 
-    // Pre-allocated work buffers (sized for 4x oversampling in prepare()).
+    // Sized for 4x oversampling in prepare().
     juce::AudioBuffer<double> modelBuffer;
     std::vector<float>        sagMultiplier;
 
-    // One-pole states.
     float  toneState = 0.0f;
     double dcPrevIn = 0.0, dcPrevOut = 0.0, dcCoeff = 0.0;
 

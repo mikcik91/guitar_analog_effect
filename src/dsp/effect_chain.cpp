@@ -72,7 +72,6 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
     auto*                        samples    = buffer.getWritePointer(0);
     juce::dsp::AudioBlock<float> baseBlock(buffer);
 
-    // Base rate: drive, then envelope tracks the driven signal.
     driveGain.process(juce::dsp::ProcessContextReplacing<float>(baseBlock));
 
     for (int n = 0; n < numSamples; ++n) {
@@ -80,7 +79,6 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
         sagMultiplier[(size_t)n] = sag.processSample(samples[n]);
     }
 
-    // Nonlinear stage, possibly oversampled.
     const int index = oversamplingIndex.load(std::memory_order_relaxed);
 
     if (index == 0) {
@@ -94,7 +92,6 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
         oversampler.processSamplesDown(baseBlock);
     }
 
-    // Base rate: passive-style tone (one-pole low-pass), then output level.
     const float tone   = toneSmoothed.getNextValue();
     const float cutoff = juce::jmap(tone, 1000.0f, 9000.0f);
     const float toneCoeff =
@@ -125,10 +122,9 @@ void EffectChain::processNonlinear(juce::dsp::AudioBlock<float> block, int overs
 
     wrapper.process(juce::dsp::ProcessContextReplacing<double>(modelBlock));
 
-    // DC blocker removes the offset created by asymmetric clipping. The
-    // clamp is a hard real-time safety guard: a non-converged solver step
-    // can emit very large finite node voltages, and casting those to float
-    // would overflow to Inf and poison the downsampling filter state.
+    // DC blocker removes the asymmetric-clipping offset; the clamp is a hard
+    // RT guard - a large finite solver value would overflow to Inf on the
+    // float cast and poison the downsampler state.
     for (int n = 0; n < numSamples; ++n) {
         const double x = std::clamp(circuitIn[n] * scale, -20.0, 20.0);
         const double y = x - dcPrevIn + dcCoeff * dcPrevOut;

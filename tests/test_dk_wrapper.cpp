@@ -16,9 +16,8 @@ bool bufferIsFinite(const juce::AudioBuffer<double>& buffer) {
 }
 } // namespace
 
-// The wrapper must survive digital silence and hot input for both circuit
-// characters without producing NaN/Inf - the basic robustness contract of
-// the DSP core.
+// Basic robustness contract of the DSP core: no NaN/Inf for either circuit
+// character, in silence or on hot input.
 TEST(DkWrapper, ProcessesSilenceAndHotSineWithoutNaN) {
     for (auto character : {dk::Character::warm, dk::Character::gritty}) {
         dk::DkWrapper wrapper;
