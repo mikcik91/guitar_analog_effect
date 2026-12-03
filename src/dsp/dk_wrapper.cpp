@@ -37,8 +37,11 @@ void DkWrapper::prepare (const juce::dsp::ProcessSpec& spec)
 
 void DkWrapper::reset()
 {
+    // dkm::Model::reset() would clear() the state matrices themselves
+    // (making them 0x0 and breaking the solver), so instead we restore
+    // the precomputed steady state. Init-time only - not RT-safe.
     if (model != nullptr)
-        model->reset();
+        forceSteadyState();
 }
 
 void DkWrapper::process (const juce::dsp::ProcessContextReplacing<double>& context)
@@ -94,16 +97,25 @@ void DkWrapper::buildNetlist()
 
 void DkWrapper::forceSteadyState()
 {
+    // Cold start: V begins at zero and the operating point of the triode sits
+    // far away (~200 V on the plate port), so the damped Newton solver needs
+    // many more iterations than the real-time ceiling. Init-time only.
+    model->setMaxIterations (2000);
+
     dsp::AudioBlock<double> block (steadyStateBuffer);
     dsp::ProcessContextReplacing<double> context (block);
 
     block.getSubsetChannelBlock (1, 1).fill (getSupplyVoltage());
 
-    for (int i = 0; i < 20; ++i)
+    // 100 blocks fully settle the slowest output-network time constant
+    // (C3 * R5 is ~20 ms) so the DC steady state is clean at the output node.
+    for (int i = 0; i < 100; ++i)
     {
         steadyStateBuffer.clear (0, 0, steadyStateBuffer.getNumSamples());
         model->process (context);
     }
+
+    model->setMaxIterations (dkm::Model::defaultMaxIter);
 }
 
 } // namespace dk
