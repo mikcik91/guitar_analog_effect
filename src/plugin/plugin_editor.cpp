@@ -1,4 +1,5 @@
 #include "plugin_editor.hpp"
+#include "parameters.hpp"
 
 namespace {
 constexpr int   editorWidth  = 640;
@@ -13,13 +14,13 @@ void styleVerticalSlider(juce::Slider& slider) {
 
 DkEffectAudioProcessorEditor::DkEffectAudioProcessorEditor(DkEffectAudioProcessor& p)
     : AudioProcessorEditor(&p), processorRef(p),
-      sliderAttachments{{{p.apvts, "drive", driveSlider},
-                         {p.apvts, "sag", sagSlider},
-                         {p.apvts, "morph", morphSlider},
-                         {p.apvts, "sub", subSlider},
-                         {p.apvts, "gate", gateSlider},
-                         {p.apvts, "tone", toneSlider},
-                         {p.apvts, "output", outputSlider}}} {
+      sliderAttachments{{{p.apvts, dkparams::ids::drive, driveSlider},
+                         {p.apvts, dkparams::ids::sag, sagSlider},
+                         {p.apvts, dkparams::ids::morph, morphSlider},
+                         {p.apvts, dkparams::ids::sub, subSlider},
+                         {p.apvts, dkparams::ids::gate, gateSlider},
+                         {p.apvts, dkparams::ids::tone, toneSlider},
+                         {p.apvts, dkparams::ids::output, outputSlider}}} {
     for (auto* slider : {&driveSlider, &sagSlider, &morphSlider, &subSlider, &gateSlider,
                          &toneSlider, &outputSlider}) {
         styleVerticalSlider(*slider);
@@ -32,7 +33,7 @@ DkEffectAudioProcessorEditor::DkEffectAudioProcessorEditor(DkEffectAudioProcesso
     }
 
     oversamplingBox.addItemList({"Off", "2x", "4x"}, 1);
-    oversamplingAttachment.emplace(p.apvts, "oversampling", oversamplingBox);
+    oversamplingAttachment.emplace(p.apvts, dkparams::ids::oversampling, oversamplingBox);
 
     const char*      names[]    = {"Drive", "Sag",  "Morph",  "Sub",
                                    "Gate",  "Tone", "Output", "Oversampling"};

@@ -4,7 +4,9 @@
 
 namespace dkparams {
 
-/** Parameter identifiers shared by the processor, the editor and the tests. */
+/** Parameter identifiers shared by the processor, the editor and the tests;
+    a renamed id fails the editor/test builds instead of silently breaking
+    attachments or assertions. */
 namespace ids {
 inline constexpr const char* drive        = "drive";
 inline constexpr const char* sag          = "sag";
@@ -16,7 +18,7 @@ inline constexpr const char* output       = "output";
 inline constexpr const char* oversampling = "oversampling";
 } // namespace ids
 
-/** Default values shared by the layout, the editor tooltips and the CLI. */
+/** Default values shared by the layout and the CLI. */
 struct Defaults {
     static constexpr float driveDecibels  = 12.0f;
     static constexpr float sag            = 0.5f;

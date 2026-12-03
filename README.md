@@ -86,15 +86,62 @@ flowchart LR
 - **Sub** - filtered sub-octave square, tracked from the driven signal's
   zero crossings, mixed in front of the tone stage.
 - **Oversampling** - off / 2x / 4x (half-band polyphase IIR) around the
-  nonlinear stage, to keep aliasing down.
+  nonlinear stage, to keep aliasing down. The added filter latency is
+  reported to the host (`AudioProcessor::setLatencySamples`), so PDC keeps
+  the processed track in time with the dry one.
 - **DC blocker** - first-order high-pass (~10 Hz) removing the offset
   created by asymmetric clipping.
 - **Tone** - one-pole low-pass, 1-9 kHz, smoothed.
-- **Output** - final level (-24..+24 dB), smoothed.
+- **Output** - final level (-36..+6 dB), smoothed.
 
 The DK-Method core runs in double precision; only the final output node is
 converted to float. Matrix assembly and solver setup happen entirely off the
 audio thread (in `prepare()`), so `processBlock()` performs no allocations.
+
+## Parameters and state
+
+| Parameter | Range | Default | Notes |
+|-----------|-------|---------|-------|
+| Drive | -36..+36 dB | +12 dB | input gain, smoothed |
+| Sag | 0..1 | 0.5 | supply-sag depth (max drop 50%) |
+| Morph | 0..1 | 0 | warm (triode) to gritty (transistor) blend |
+| Sub | 0..1 | 0 | sub-octave mix |
+| Gate | 0..1 | 0 | threshold; 0 disables the gate |
+| Tone | 0..1 | 0.7 | low-pass 1-9 kHz, smoothed |
+| Output | -36..+6 dB | -6 dB | output level, smoothed |
+| Oversampling | Off / 2x / 4x | Off | latency reported to the host |
+
+All parameters live in an `AudioProcessorValueTreeState`: the full state
+(including oversampling mode) is serialized to XML and restored with the
+session, and every parameter is automatable. The layout is shared between
+the processor, the editor and the tests (`src/plugin/parameters.{hpp,cpp}`).
+
+## CLI
+
+`dk_cli` runs the same DSP headless, for offline rendering and benchmarks:
+
+```sh
+# Render a test signal and process it (defaults: drive 12 dB, sag 0.5, ...)
+dk_cli --generate sine --output in.wav --duration 2 --frequency 220
+dk_cli --input in.wav --output out.wav --drive 18 --sag 0.7 --oversampling 2x
+```
+
+`--input/--output` reads any WAV (downmixed to mono), processes it in
+64-sample blocks and compensates the oversampling latency so the output is
+time-aligned with the input. `--generate` writes `sine`, `impulse` or
+`silence` fixtures.
+
+Benchmarks (`dk_cli --startup-benchmark`, `dk_cli --process-benchmark`)
+measure instance-creation cost and real-time headroom:
+
+| Mode | RTF | block avg (64 smp) | p99.9 |
+|------|-----|--------------------|-------|
+| OS off | 15.6x | 85 us | 261 us |
+| OS 2x | 8.0x | 167 us | 401 us |
+| OS 4x | 4.0x | 337 us | 872 us |
+
+Measured on the development machine (48 kHz, 64 samples/block, 60 s of
+audio): even 4x oversampling leaves ~4x real-time headroom on one core.
 
 ## Building
 
@@ -118,10 +165,12 @@ Artifacts:
 ./build/Release/dk_tests.exe
 ```
 
-GoogleTest suite covering the envelope follower, the DK wrapper (silence and
-hot-input robustness, both circuit characters) and the full effect chain
-(NaN/Inf safety under extreme parameters, silence behavior, all oversampling
-modes, morph blend, sub-octave energy, gate ducking).
+GoogleTest suite (17 tests) covering the envelope follower, the DK wrapper
+(silence and hot-input robustness, both circuit characters), the full effect
+chain (NaN/Inf safety under extreme parameters, silence behavior, all
+oversampling modes, morph blend, sub-octave energy, gate ducking, latency
+reporting) and the plugin state (parameter defaults, XML roundtrip,
+foreign-state rejection).
 
 ## Credits and licensing
 
