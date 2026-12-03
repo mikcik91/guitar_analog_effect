@@ -15,11 +15,9 @@ class DkEffectAudioProcessor : public juce::AudioProcessor {
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     //==============================================================================
-    juce::AudioProcessorEditor* createEditor() override {
-        return nullptr;
-    }
-    bool hasEditor() const override {
-        return false;
+    juce::AudioProcessorEditor* createEditor() override;
+    bool                        hasEditor() const override {
+        return true;
     }
     const juce::String getName() const override {
         return JucePlugin_Name;
@@ -51,7 +49,27 @@ class DkEffectAudioProcessor : public juce::AudioProcessor {
     void releaseResources() override {}
     //==============================================================================
 
+    /** APVTS owns every automatable parameter and the plugin state. */
+    juce::AudioProcessorValueTreeState apvts;
+
+    /** Peak absolute sample of the last processed block, for the editor's
+        telemetry label (written on the audio thread, read on the timer). */
+    std::atomic<float> lastPeak{0.0f};
+
   private:
+    /** Parameter layout: id, name, range, default; Oversampling is a choice. */
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    /** Cached raw-parameter atomics; read on the audio thread, no locks. */
+    std::atomic<float>* driveParam      = nullptr;
+    std::atomic<float>* sagParam        = nullptr;
+    std::atomic<float>* morphParam      = nullptr;
+    std::atomic<float>* subParam        = nullptr;
+    std::atomic<float>* gateParam       = nullptr;
+    std::atomic<float>* toneParam       = nullptr;
+    std::atomic<float>* outputParam     = nullptr;
+    std::atomic<float>* oversampleParam = nullptr;
+
     dk::EffectChain chain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DkEffectAudioProcessor)
