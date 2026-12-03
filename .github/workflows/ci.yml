@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # JUCE, Armadillo and GoogleTest are fetched by FetchContent during
+      # configure; the runner only needs internet access.
+      - name: Configure
+        run: cmake -S . -B build
+
+      - name: Build plugin, CLI, and tests
+        run: cmake --build build --config Release
+
+      - name: Run unit + functional tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DkEffect-vst3
+          path: build/DkEffect_artefacts/Release/VST3/
+
+      - name: Upload standalone app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DkEffect-standalone
+          path: build/DkEffect_artefacts/Release/Standalone/*.exe
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dk-cli
+          path: build/dk_cli_artefacts/Release/dk_cli.exe
