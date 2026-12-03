@@ -6,7 +6,8 @@ void EffectChain::prepare(const juce::dsp::ProcessSpec& spec) {
     sampleRate   = spec.sampleRate;
     maxBlockSize = (int)spec.maximumBlockSize;
 
-    wrapper.prepare(spec);
+    warmWrapper.prepare(spec);
+    grittyWrapper.prepare(spec);
     sag.prepare(spec.sampleRate);
 
     driveGain.prepare(spec);
@@ -15,6 +16,7 @@ void EffectChain::prepare(const juce::dsp::ProcessSpec& spec) {
     outputGain.setRampDurationSeconds(0.05);
 
     amountSmoothed.reset(spec.sampleRate, 0.05);
+    morphSmoothed.reset(spec.sampleRate, 0.05);
     toneSmoothed.reset(spec.sampleRate, 0.05);
 
     // NOTE: for the half-band filter types the constructor argument is the
@@ -27,8 +29,12 @@ void EffectChain::prepare(const juce::dsp::ProcessSpec& spec) {
         1, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true);
     oversampling4x->initProcessing(spec.maximumBlockSize);
 
-    modelBuffer.setSize(2, maxBlockSize * 4);
+    warmModelBuffer.setSize(2, maxBlockSize * 4);
+    grittyModelBuffer.setSize(2, maxBlockSize * 4);
     sagMultiplier.resize((size_t)maxBlockSize);
+    morphValues.resize((size_t)maxBlockSize);
+    warmOutput.resize((size_t)maxBlockSize * 4);
+    grittyOutput.resize((size_t)maxBlockSize * 4);
 
     // First-order DC blocker, ~10 Hz cutoff.
     dcCoeff = 1.0 - (juce::MathConstants<double>::twoPi * 10.0 / spec.sampleRate);
@@ -37,12 +43,13 @@ void EffectChain::prepare(const juce::dsp::ProcessSpec& spec) {
 }
 
 void EffectChain::reset() {
-    wrapper.reset();
+    warmWrapper.reset();
+    grittyWrapper.reset();
     sag.reset();
     driveGain.reset();
     outputGain.reset();
     toneState = 0.0f;
-    dcPrevIn = dcPrevOut = 0.0;
+    warmDc = grittyDc = DcState{};
 }
 
 void EffectChain::setDriveDecibels(float newDriveDecibels) {
@@ -51,6 +58,10 @@ void EffectChain::setDriveDecibels(float newDriveDecibels) {
 
 void EffectChain::setSagAmount(float newAmount) {
     amountSmoothed.setTargetValue(juce::jlimit(0.0f, 1.0f, newAmount));
+}
+
+void EffectChain::setMorph(float newMorph) {
+    morphSmoothed.setTargetValue(juce::jlimit(0.0f, 1.0f, newMorph));
 }
 
 void EffectChain::setTone(float newTone) {
@@ -77,6 +88,7 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
     for (int n = 0; n < numSamples; ++n) {
         sag.setAmount(amountSmoothed.getNextValue());
         sagMultiplier[(size_t)n] = sag.processSample(samples[n]);
+        morphValues[(size_t)n]   = morphSmoothed.getNextValue();
     }
 
     const int index = oversamplingIndex.load(std::memory_order_relaxed);
@@ -104,34 +116,71 @@ void EffectChain::process(juce::AudioBuffer<float>& buffer) {
 }
 
 void EffectChain::processNonlinear(juce::dsp::AudioBlock<float> block, int oversamplingFactor) {
-    const auto   numSamples = (int)block.getNumSamples();
-    const double supply     = wrapper.getSupplyVoltage();
-    const double scale      = wrapper.getOutputScale();
+    const auto numSamples = (int)block.getNumSamples();
 
-    auto modelBlock = juce::dsp::AudioBlock<double>(modelBuffer).getSubBlock(0, (size_t)numSamples);
-    auto* circuitIn = modelBlock.getChannelPointer(0);
-    auto* vps       = modelBlock.getChannelPointer(1);
+    const bool needWarm = morphValues[(size_t)0] < 0.999f ||
+                          morphValues[(size_t)(numSamples / oversamplingFactor - 1)] < 0.999f;
+    const bool needGritty = morphValues[(size_t)0] > 0.001f ||
+                            morphValues[(size_t)(numSamples / oversamplingFactor - 1)] > 0.001f;
 
-    for (int n = 0; n < numSamples; ++n) {
-        circuitIn[n] = (double)block.getSample(0, n);
+    if (needWarm) {
+        const double supply = warmWrapper.getSupplyVoltage();
+        auto         modelBlock =
+            juce::dsp::AudioBlock<double>(warmModelBuffer).getSubBlock(0, (size_t)numSamples);
+        auto* circuitIn = modelBlock.getChannelPointer(0);
+        auto* vps       = modelBlock.getChannelPointer(1);
 
-        // Sample-and-hold: the sag multiplier changes at base rate.
-        const float multiplier = sagMultiplier[(size_t)(n / oversamplingFactor)];
-        vps[n]                 = supply * multiplier;
+        for (int n = 0; n < numSamples; ++n) {
+            circuitIn[n] = (double)block.getSample(0, n);
+            // Sample-and-hold: base-rate parameters onto the (possibly
+            // upsampled) block.
+            vps[n] = supply * sagMultiplier[(size_t)(n / oversamplingFactor)];
+        }
+
+        warmWrapper.process(juce::dsp::ProcessContextReplacing<double>(modelBlock));
+
+        for (int n = 0; n < numSamples; ++n) {
+            const double x = std::clamp(circuitIn[n] * warmWrapper.getOutputScale(), -20.0, 20.0);
+            const double y = x - warmDc.prevIn + dcCoeff * warmDc.prevOut;
+            warmDc.prevIn  = x;
+            warmDc.prevOut = y;
+            warmOutput[(size_t)n] = (float)y;
+        }
     }
 
-    wrapper.process(juce::dsp::ProcessContextReplacing<double>(modelBlock));
+    if (needGritty) {
+        const double supply = grittyWrapper.getSupplyVoltage();
+        auto         modelBlock =
+            juce::dsp::AudioBlock<double>(grittyModelBuffer).getSubBlock(0, (size_t)numSamples);
+        auto* circuitIn = modelBlock.getChannelPointer(0);
+        auto* vps       = modelBlock.getChannelPointer(1);
 
-    // DC blocker removes the asymmetric-clipping offset; the clamp is a hard
-    // RT guard - a large finite solver value would overflow to Inf on the
-    // float cast and poison the downsampler state.
+        for (int n = 0; n < numSamples; ++n) {
+            circuitIn[n] = (double)block.getSample(0, n);
+            vps[n]       = supply * sagMultiplier[(size_t)(n / oversamplingFactor)];
+        }
+
+        grittyWrapper.process(juce::dsp::ProcessContextReplacing<double>(modelBlock));
+
+        for (int n = 0; n < numSamples; ++n) {
+            const double x = std::clamp(circuitIn[n] * grittyWrapper.getOutputScale(), -20.0, 20.0);
+            const double y = x - grittyDc.prevIn + dcCoeff * grittyDc.prevOut;
+            grittyDc.prevIn         = x;
+            grittyDc.prevOut        = y;
+            grittyOutput[(size_t)n] = (float)y;
+        }
+    }
+
     for (int n = 0; n < numSamples; ++n) {
-        const double x = std::clamp(circuitIn[n] * scale, -20.0, 20.0);
-        const double y = x - dcPrevIn + dcCoeff * dcPrevOut;
-        dcPrevIn       = x;
-        dcPrevOut      = y;
+        const float morph = morphValues[(size_t)(n / oversamplingFactor)];
 
-        block.setSample(0, n, (float)y);
+        // Fully-skipped paths contribute nothing; both active -> blend.
+        float out = 0.0f;
+        if (needWarm)
+            out += (1.0f - morph) * warmOutput[(size_t)n];
+        if (needGritty)
+            out += morph * grittyOutput[(size_t)n];
+        block.setSample(0, n, out);
     }
 }
 

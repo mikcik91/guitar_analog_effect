@@ -13,7 +13,11 @@ namespace dk {
 /** Full signal chain of the effect.
 
     Base-rate path:  input -> Drive -> envelope/Sag -> (oversampling) -> Tone -> Output
-    Oversampled path: input -> DK-Method circuit (double precision) -> DC blocker
+    Oversampled path: input -> Morph blend of two DK circuits -> DC blockers
+
+    The Morph parameter blends the warm (12AX7) and gritty (NPN) circuit
+    outputs sample by sample; a skipped circuit (blend fully on one side)
+    costs no CPU.
 
     All allocations happen in prepare(); parameter changes are smoothed or
     lock-free, so process() is real-time safe.
@@ -32,6 +36,7 @@ class EffectChain {
 
     void setDriveDecibels(float newDriveDecibels);
     void setSagAmount(float newAmount);
+    void setMorph(float newMorph);
     void setTone(float newTone);
     void setOutputDecibels(float newOutputDecibels);
 
@@ -42,26 +47,37 @@ class EffectChain {
     void process(juce::AudioBuffer<float>& buffer);
 
   private:
-    /** Runs the DK circuit at the block's rate; maps base-rate sag
-        multipliers onto it via oversamplingFactor. */
+    /** First-order DC blocker state, one per circuit path. */
+    struct DcState {
+        double prevIn = 0.0, prevOut = 0.0;
+    };
+
+    /** Runs both DK circuits at the block's rate and writes the morph
+        blend into the block; maps base-rate parameter values onto it via
+        oversamplingFactor. */
     void processNonlinear(juce::dsp::AudioBlock<float> block, int oversamplingFactor);
 
-    DkWrapper   wrapper;
+    DkWrapper   warmWrapper, grittyWrapper;
     EnvelopeSag sag;
 
     juce::dsp::Gain<float>     driveGain, outputGain;
     juce::SmoothedValue<float> amountSmoothed;
+    juce::SmoothedValue<float> morphSmoothed;
     juce::SmoothedValue<float> toneSmoothed;
 
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling2x, oversampling4x;
     std::atomic<int>                                oversamplingIndex{0};
 
     // Sized for 4x oversampling in prepare().
-    juce::AudioBuffer<double> modelBuffer;
+    juce::AudioBuffer<double> warmModelBuffer, grittyModelBuffer;
     std::vector<float>        sagMultiplier;
+    std::vector<float>        morphValues;
+    std::vector<float>        warmOutput, grittyOutput;
+
+    DcState warmDc, grittyDc;
 
     float  toneState = 0.0f;
-    double dcPrevIn = 0.0, dcPrevOut = 0.0, dcCoeff = 0.0;
+    double dcCoeff   = 0.0;
 
     double sampleRate   = 48000.0;
     int    maxBlockSize = 0;

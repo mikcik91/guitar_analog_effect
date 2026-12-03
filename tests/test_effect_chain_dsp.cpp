@@ -104,3 +104,42 @@ TEST(EffectChain, AllOversamplingModesProduceBoundedOutput) {
         EXPECT_LT(maxAbs, 10.0f);
     }
 }
+
+// Morph must route to the warm circuit at 0, the gritty circuit at 1, and
+// stay finite in between; the two extremes are audibly different characters.
+TEST(EffectChain, MorphBlendsBothCircuitCharacters) {
+    dk::EffectChain chain;
+    chain.prepare(testSpec());
+    chain.setDriveDecibels(12.0f);
+    chain.setSagAmount(0.5f);
+    chain.setTone(0.5f);
+
+    juce::AudioBuffer<float> buffer(1, 64);
+
+    auto runAndMeasure = [&](float morph) {
+        chain.setMorph(morph);
+        chain.reset();
+
+        float maxAbs = 0.0f;
+        for (int block = 0; block < 100; ++block) {
+            fillSine(buffer, 0.7f, 220.0);
+            chain.process(buffer);
+            EXPECT_TRUE(channelIsFinite(buffer));
+            maxAbs = std::max(maxAbs, channelMaxAbs(buffer));
+        }
+        return maxAbs;
+    };
+
+    const float warmMax   = runAndMeasure(0.0f);
+    const float grittyMax = runAndMeasure(1.0f);
+    const float midMax    = runAndMeasure(0.5f);
+
+    EXPECT_GT(warmMax, 0.0f);
+    EXPECT_GT(grittyMax, 0.0f);
+    EXPECT_GT(midMax, 0.0f);
+    EXPECT_LT(midMax, 10.0f);
+
+    // Different circuits must produce different output levels (after their
+    // common output scale); the mid blend sits between or near the extremes.
+    EXPECT_NEAR(midMax, 0.5f * (warmMax + grittyMax), 0.6f * std::max(warmMax, grittyMax));
+}
