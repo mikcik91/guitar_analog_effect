@@ -1,8 +1,8 @@
 cmake_minimum_required (VERSION 3.22)
 
-project (GuitarAnalogEffect VERSION 0.1.0 LANGUAGES C CXX)
+project (GuitarAnalogEffect VERSION 0.2.0 LANGUAGES C CXX)
 
-set (CMAKE_CXX_STANDARD 17)
+set (CMAKE_CXX_STANDARD 20)
 set (CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include (FetchContent)
@@ -34,34 +34,68 @@ target_include_directories (juce_dkmethod INTERFACE ${armadillo_SOURCE_DIR}/incl
 target_compile_definitions (juce_dkmethod INTERFACE ARMA_DONT_USE_WRAPPER)
 
 #==============================================================================
+# DSP core: everything under include/dsp + src/dsp, shared by plugin, CLI and
+# tests. Grows real sources in feature branches; for now it only re-exports
+# the DK-Method module.
+add_library (dk_dsp_core INTERFACE)
+target_link_libraries (dk_dsp_core INTERFACE juce_dkmethod)
+
+#==============================================================================
 # Plugin
-juce_add_plugin (GuitarAnalogEffect
+juce_add_plugin (DkEffect
     COMPANY_NAME "mikol"
     PLUGIN_MANUFACTURER_CODE Mkol
-    PLUGIN_CODE Gafx
+    PLUGIN_CODE DKfx
     FORMATS VST3 Standalone
-    PRODUCT_NAME "Guitar Analog Effect"
+    PRODUCT_NAME "DK Effect"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-juce_generate_juce_header (GuitarAnalogEffect)
+juce_generate_juce_header (DkEffect)
 
-target_sources (GuitarAnalogEffect PRIVATE
-    Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+target_sources (DkEffect PRIVATE
+    src/plugin/plugin_processor.cpp)
 
-target_compile_definitions (GuitarAnalogEffect PUBLIC
+target_compile_definitions (DkEffect PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
-target_link_libraries (GuitarAnalogEffect
+target_link_libraries (DkEffect
     PRIVATE
+        dk_dsp_core
         juce::juce_audio_utils
-        juce_dkmethod
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
+
+#==============================================================================
+# Headless CLI
+juce_add_console_app (dk_cli PRODUCT_NAME "dk_cli")
+target_sources (dk_cli PRIVATE src/cli/main.cpp)
+target_link_libraries (dk_cli
+    PRIVATE
+        dk_dsp_core
+        juce::juce_recommended_config_flags)
+
+#==============================================================================
+# Tests
+FetchContent_Declare (googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG v1.14.0
+    GIT_SHALLOW TRUE)
+set (gtest_force_shared_crt ON CACHE INTERNAL "")
+FetchContent_MakeAvailable (googletest)
+
+enable_testing()
+add_executable (dk_tests tests/test_effect_chain.cpp)
+target_link_libraries (dk_tests
+    PRIVATE
+        dk_dsp_core
+        gtest_main
+        juce::juce_recommended_config_flags)
+include (GoogleTest)
+gtest_discover_tests (dk_tests)
