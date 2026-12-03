@@ -7,7 +7,7 @@ every sample - no static waveshaping curves.
 
 ## How it works
 
-The plugin describes the circuit as a netlist (resistors, capacitors, one
+The plugin describes each circuit as a netlist (resistors, capacitors, one
 nonlinear device) and solves the resulting state-space system per sample:
 
 1. The netlist is assembled into nodal incidence matrices at `prepareToPlay`.
@@ -15,23 +15,76 @@ nonlinear device) and solves the resulting state-space system per sample:
    Newton-Raphson iteration, and the linear part is advanced as a discrete
    state-space system (trapezoidal integration of the capacitors).
 
-Two circuit characters are implemented (currently selectable in code):
+## Circuit schematics
 
-- **warm** - 12AX7 common-cathode triode gain stage, 300 V supply
-  (soft, symmetric clipping),
-- **gritty** - single NPN common-emitter stage, 9 V supply
-  (harder, asymmetric clipping).
+Two circuit characters are modelled; the **Morph** control blends their
+outputs sample by sample.
+
+**warm** - 12AX7 common-cathode triode gain stage, 300 V supply
+(soft, symmetric clipping):
+
+```
+                        +300 V (Vps, sagged)
+                             |
+                            R4 100k
+                             |
+ In --C1 20n--+              +---- C3 20n --+-- Out
+        |     |        plate |              |
+       R1 68k +-- grid --T1 12AX7           R5 1M
+        |     |        cathode|              |
+        v    R2 1M       +----+--+           v
+       gnd    |          |       |         gnd
+              v         R3 2k7  C2 20u
+             gnd         |       |
+                         v       v
+                        gnd     gnd
+
+ C4 2p between plate and grid (Miller capacitance)
+```
+
+**gritty** - single NPN common-emitter stage, 9 V supply
+(harder, asymmetric clipping):
+
+```
+                 +9 V (Vps, sagged)
+                    |
+        R2 1M      R3 10k
+ In --C1 100n--+-- base --Q1 NPN-- emitter -- R5 390 -- gnd
+        |      |         collector
+       R1 1M   |            |
+        |      v            +-- C2 100n -- R6 100k -- Out
+        v
+       gnd
+```
 
 ## Signal chain
 
-```
-input -> Drive -> envelope sag -> (oversampling) -> DK circuit -> DC blocker -> Tone -> Output
+```mermaid
+flowchart LR
+    In[Input] --> G[Gate]
+    G --> D[Drive]
+    D --> S[Envelope Sag]
+    S --> OS{Oversampling}
+    OS -->|off / 2x / 4x| W[warm circuit<br/>12AX7, 300 V]
+    OS --> G2[gritty circuit<br/>NPN, 9 V]
+    W --> M{Morph blend}
+    G2 --> M
+    M --> DC[DC blocker]
+    DC --> SUB[Sub-octave mix]
+    SUB --> T[Tone]
+    T --> L[Output]
 ```
 
+- **Gate** - noise gate on the input: peak envelope with soft-knee ducking
+  below the threshold; 0 disables it.
 - **Drive** - input gain (-36..+36 dB), smoothed.
 - **Dynamic sag** - a peak envelope follower (5 ms attack / 250 ms release)
-  drives the circuit's supply voltage sample by sample: loud attacks sag the
+  drives the circuits' supply voltage sample by sample: loud attacks sag the
   supply, quiet playing keeps it at full voltage. Amount 0..1, max drop 50%.
+- **Morph** - blends the warm (triode) and gritty (transistor) circuit
+  outputs; a circuit fully blended out costs no CPU.
+- **Sub** - filtered sub-octave square, tracked from the driven signal's
+  zero crossings, mixed in front of the tone stage.
 - **Oversampling** - off / 2x / 4x (half-band polyphase IIR) around the
   nonlinear stage, to keep aliasing down.
 - **DC blocker** - first-order high-pass (~10 Hz) removing the offset
@@ -68,7 +121,7 @@ Artifacts:
 GoogleTest suite covering the envelope follower, the DK wrapper (silence and
 hot-input robustness, both circuit characters) and the full effect chain
 (NaN/Inf safety under extreme parameters, silence behavior, all oversampling
-modes).
+modes, morph blend, sub-octave energy, gate ducking).
 
 ## Credits and licensing
 
