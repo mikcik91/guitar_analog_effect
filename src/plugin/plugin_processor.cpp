@@ -1,50 +1,11 @@
 #include "plugin_processor.hpp"
 
+#include "parameters.hpp"
 #include "plugin_editor.hpp"
-
-namespace {
-// Ranges and defaults shared by the parameter layout and the editor.
-constexpr float driveDefaultDecibels  = 12.0f;
-constexpr float sagDefault            = 0.5f;
-constexpr float morphDefault          = 0.0f;
-constexpr float subDefault            = 0.0f;
-constexpr float gateDefault           = 0.0f;
-constexpr float toneDefault           = 0.7f;
-constexpr float outputDefaultDecibels = -6.0f;
-constexpr int   oversamplingDefault   = 0;
-} // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout
 DkEffectAudioProcessor::createParameterLayout() {
-    using Parameter = juce::AudioParameterFloat;
-
-    juce::AudioProcessorValueTreeState::ParameterLayout layout;
-
-    layout.add(std::make_unique<Parameter>(juce::ParameterID{"drive", 1}, "Drive",
-                                           juce::NormalisableRange<float>{-36.0f, 36.0f, 0.1f},
-                                           driveDefaultDecibels));
-    layout.add(std::make_unique<Parameter>(juce::ParameterID{"sag", 1}, "Sag",
-                                           juce::NormalisableRange<float>{0.0f, 1.0f}, sagDefault));
-    layout.add(std::make_unique<Parameter>(juce::ParameterID{"morph", 1}, "Morph",
-                                           juce::NormalisableRange<float>{0.0f, 1.0f},
-                                           morphDefault));
-    layout.add(std::make_unique<Parameter>(juce::ParameterID{"sub", 1}, "Sub",
-                                           juce::NormalisableRange<float>{0.0f, 1.0f}, subDefault));
-    layout.add(std::make_unique<Parameter>(juce::ParameterID{"gate", 1}, "Gate",
-                                           juce::NormalisableRange<float>{0.0f, 1.0f},
-                                           gateDefault));
-    layout.add(std::make_unique<Parameter>(juce::ParameterID{"tone", 1}, "Tone",
-                                           juce::NormalisableRange<float>{0.0f, 1.0f},
-                                           toneDefault));
-    layout.add(std::make_unique<Parameter>(juce::ParameterID{"output", 1}, "Output",
-                                           juce::NormalisableRange<float>{-36.0f, 6.0f, 0.1f},
-                                           outputDefaultDecibels));
-
-    layout.add(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID{"oversampling", 1}, "Oversampling", juce::StringArray{"Off", "2x", "4x"},
-        oversamplingDefault));
-
-    return layout;
+    return dkparams::createParameterLayout();
 }
 
 DkEffectAudioProcessor::DkEffectAudioProcessor()
