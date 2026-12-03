@@ -4,6 +4,9 @@ namespace {
 // Default parameter values; APVTS wiring arrives in the plugin-apvts-ui stage.
 constexpr float defaultDriveDecibels  = 12.0f;
 constexpr float defaultSagAmount      = 0.5f;
+constexpr float defaultMorph          = 0.0f;
+constexpr float defaultSubMix         = 0.0f;
+constexpr float defaultGateThreshold  = 0.0f;
 constexpr float defaultTone           = 0.7f;
 constexpr float defaultOutputDecibels = -6.0f;
 } // namespace
@@ -14,6 +17,9 @@ DkEffectAudioProcessor::DkEffectAudioProcessor()
                          .withOutput("Output", juce::AudioChannelSet::mono(), true)) {
     chain.setDriveDecibels(defaultDriveDecibels);
     chain.setSagAmount(defaultSagAmount);
+    chain.setMorph(defaultMorph);
+    chain.setSubMix(defaultSubMix);
+    chain.setGateThreshold(defaultGateThreshold);
     chain.setTone(defaultTone);
     chain.setOutputDecibels(defaultOutputDecibels);
     chain.setOversamplingIndex(0);
