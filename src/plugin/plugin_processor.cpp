@@ -22,6 +22,12 @@ void DkEffectAudioProcessor::getStateInformation (juce::MemoryBlock&)
 {
 }
 
+bool DkEffectAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    return layouts.getMainInputChannelSet()  == juce::AudioChannelSet::mono()
+        && layouts.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
+}
+
 void DkEffectAudioProcessor::setStateInformation (const void*, int)
 {
 }
