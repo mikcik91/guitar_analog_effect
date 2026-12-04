@@ -84,11 +84,15 @@ void LookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool is
                       arrowCentre.x, arrowCentre.y + arrowSize * 0.4f);
     g.setColour(colours::accent);
     g.fillPath(arrow);
+}
 
-    g.setColour(box.findColour(juce::ComboBox::textColourId));
-    g.setFont(juce::FontOptions(13.0f));
-    g.drawText(box.getText(), bounds.withTrimmedRight(22.0f).reduced(6.0f, 0.0f),
-               juce::Justification::centredLeft);
+void LookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
+    // The combo's internal label renders the text; keep it clear of the
+    // arrow on the right.
+    label.setBounds(8, 1, box.getWidth() - 30, box.getHeight() - 2);
+    label.setFont(juce::FontOptions(13.0f));
+    label.setJustificationType(juce::Justification::centredLeft);
+    label.setColour(juce::Label::textColourId, box.findColour(juce::ComboBox::textColourId));
 }
 
 void MeterBar::paint(juce::Graphics& g) {
