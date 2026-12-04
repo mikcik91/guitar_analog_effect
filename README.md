@@ -7,7 +7,7 @@
 
 A mono JUCE plugin (VST3 / Standalone) emulating analog guitar effect circuits in
 real time, built on the **Discrete K-Method (DK-Method)** for analog circuit
-simulation. The circuit is modelled node by node and solved numerically on
+simulation. Each circuit is modelled node by node and solved numerically on
 every sample - no static waveshaping curves.
 
 ![DK Effect plugin UI](docs/screenshot.png)
@@ -58,10 +58,10 @@ outputs sample by sample.
         R2 1M      R3 10k
  In --C1 100n--+-- base --Q1 NPN-- emitter -- R5 390 -- gnd
         |      |         collector
-       R1 1M   |            |
-        |      v            +-- C2 100n -- R6 100k -- Out
-        v
-       gnd
+       R1 1M  R4 100k      |
+        |      |            +-- C2 100n -- R6 100k -- Out
+        v      v
+       gnd    gnd
 ```
 
 ## Signal chain
