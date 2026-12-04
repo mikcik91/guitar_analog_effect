@@ -185,7 +185,7 @@ first configure (JUCE, Armadillo and GoogleTest are fetched automatically).
 CMake presets are provided:
 
 ```sh
-cmake --preset default          # Visual Studio 2022, x64
+cmake --preset default          # CMake's default generator (VS on Windows)
 cmake --build --preset default  # Release
 ctest --preset default          # unit + functional tests
 ```
