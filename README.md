@@ -5,7 +5,7 @@
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
 ![JUCE](https://img.shields.io/badge/JUCE-8.0.9-8A2BE2.svg)
 
-A mono JUCE plugin (VST3 / Standalone) emulating analog guitar circuits in
+A mono JUCE plugin (VST3 / Standalone) emulating analog guitar effect circuits in
 real time, built on the **Discrete K-Method (DK-Method)** for analog circuit
 simulation. The circuit is modelled node by node and solved numerically on
 every sample - no static waveshaping curves.
