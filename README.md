@@ -233,7 +233,13 @@ This project is licensed under **GPL-3.0** because it builds on:
   Wah-wah Effect Pedal as a Case Study for Application of the Nodal DK
   Method to Circuits with Variable Parts"*, DAFx-11.
 - [Armadillo](https://arma.sourceforge.net) (Apache 2.0) for matrix types.
-- [JUCE](https://juce.com) (AGPLv3/GPLv3/commercial, dual-licensed).
+- [JUCE](https://juce.com) 8 (AGPLv3 or commercial license). Because this
+  project's full source is public under GPL-3.0, the AGPLv3 obligations
+  (making the corresponding source of the combined work available) are
+  satisfied here; closed-source use requires a commercial JUCE license.
+- [GoogleTest](https://github.com/google/googletest) (BSD-3-Clause), used
+  by the test suite at build time.
 
 If you want to use this code in a closed-source product, you must comply
-with GPL-3.0 or arrange separate licensing with the authors above.
+with GPL-3.0 and AGPLv3 (for JUCE) or arrange separate licensing with the
+authors above.
